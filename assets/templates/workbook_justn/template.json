@@ -1,0 +1,59 @@
+{
+  "id": "workbook_justn",
+  "version": 1,
+  "name": "JUSTN 문항",
+  "description": "전체 문항 · 한 페이지에 한 문항 · 상단 바 색상 선택",
+  "width": 2480,
+  "height": 3508,
+  "chrome": "justn",
+  "number_placement": "header",
+  "pagination": "repeat_last_page",
+  "thumbnail": "workbook_justn/assets/thumbnail.png",
+  "typography": {
+    "question_font_px": 44,
+    "number_font_px": 46.56
+  },
+  "watermark": {
+    "default_enabled": true,
+    "asset": "node_bridge/assets/watermark.png",
+    "x": 272,
+    "y": 1456,
+    "width": 2038,
+    "height": 623,
+    "opacity": 0.5
+  },
+  "fields": [
+    {
+      "key": "title",
+      "label": "문서 이름",
+      "default": "2027 JUSTN VOL5 문항",
+      "max_length": 60,
+      "editable": true
+    },
+    {
+      "key": "bar_color",
+      "label": "상단 바 색상",
+      "type": "color",
+      "default": "#4035FF",
+      "max_length": 7,
+      "editable": true
+    }
+  ],
+  "pages": [
+    {
+      "kind": "cover",
+      "section": "",
+      "slots": [
+        {
+          "index": 0,
+          "number": 1,
+          "x": 467,
+          "y": 436,
+          "width": 1545,
+          "height": 2814
+        }
+      ]
+    }
+  ],
+  "source": "2027 JUSTN VOL5 문항.pdf; arbor_integrated/templates/book/classes.py narrow 배치"
+}

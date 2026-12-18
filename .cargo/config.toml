@@ -1,0 +1,3 @@
+# No machine-wide VC++ redistributable is required for the portable Windows build.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

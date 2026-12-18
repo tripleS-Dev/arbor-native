@@ -1,0 +1,10 @@
+/.build/
+/target/
+/dist/
+/packaging/store.json
+/local-data/
+/qa-output/
+*.tmp
+*.pdb
+
+__pycache__/

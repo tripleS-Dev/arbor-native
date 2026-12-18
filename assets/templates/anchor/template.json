@@ -1,0 +1,110 @@
+{
+  "id": "anchor",
+  "version": 1,
+  "display_order": 20,
+  "name": "ANCHOR",
+  "description": "BLUE 2문항 · GREEN / RED 1문항 · 단계별 간지",
+  "width": 2480,
+  "height": 3508,
+  "chrome": "anchor",
+  "pagination": "anchor_stages",
+  "number_placement": "header",
+  "thumbnail": "anchor/assets/thumbnail.png",
+  "watermark": {
+    "default_enabled": true,
+    "asset": "node_bridge/assets/watermark.png",
+    "x": 272,
+    "y": 1456,
+    "width": 2038,
+    "height": 623,
+    "opacity": 0.5
+  },
+  "typography": {
+    "question_font_px": 46.25,
+    "number_font_px": 79.16
+  },
+  "fields": [
+    {
+      "key": "subject",
+      "label": "대단원",
+      "default": "",
+      "placeholder": "예: 수학2",
+      "max_length": 20,
+      "editable": true
+    },
+    {
+      "key": "chapter_number",
+      "label": "단원 번호",
+      "default": "",
+      "placeholder": "예: 03",
+      "type": "integer",
+      "min": 1,
+      "max": 99,
+      "max_length": 2,
+      "editable": true
+    },
+    {
+      "key": "title",
+      "label": "단원명",
+      "default": "",
+      "placeholder": "예: 다항함수 구조 해부하기",
+      "max_length": 60,
+      "editable": true
+    }
+  ],
+  "pages": [
+    {
+      "kind": "blue",
+      "section": "BLUE",
+      "color": "#254258",
+      "slots": [
+        {
+          "index": 0,
+          "number": 1,
+          "x": 133,
+          "y": 821,
+          "width": 1028,
+          "height": 2400
+        },
+        {
+          "index": 1,
+          "number": 2,
+          "x": 1319,
+          "y": 821,
+          "width": 1028,
+          "height": 2400
+        }
+      ]
+    },
+    {
+      "kind": "green",
+      "section": "GREEN",
+      "color": "#264536",
+      "slots": [
+        {
+          "index": 0,
+          "number": 1,
+          "x": 133,
+          "y": 821,
+          "width": 2213,
+          "height": 2400
+        }
+      ]
+    },
+    {
+      "kind": "red",
+      "section": "RED",
+      "color": "#683731",
+      "slots": [
+        {
+          "index": 0,
+          "number": 1,
+          "x": 133,
+          "y": 821,
+          "width": 2213,
+          "height": 2400
+        }
+      ]
+    }
+  ]
+}

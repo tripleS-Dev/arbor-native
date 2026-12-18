@@ -1,0 +1,136 @@
+{
+  "id": "arbor_press",
+  "version": 1,
+  "display_order": 10,
+  "name": "ARBOR PRESS 교재",
+  "description": "단원 간지 2쪽 · 좌우 2문항 · ALT-a / PROP / J-WEB",
+  "width": 2480,
+  "height": 3508,
+  "chrome": "arbor_press",
+  "number_placement": "header",
+  "pagination": "repeat_last_page",
+  "thumbnail": "arbor_press/assets/thumbnail.png",
+  "typography": {
+    "question_font_px": 39.77,
+    "number_font_px": 46.56
+  },
+  "watermark": {
+    "default_enabled": true,
+    "asset": "arbor_press/assets/watermark.png",
+    "x": 173.5999999999999,
+    "y": 1428.0855928200283,
+    "width": 2132.8,
+    "height": 651.8288143599434,
+    "opacity": 0.8
+  },
+  "fields": [
+    {
+      "key": "series",
+      "label": "책 형식",
+      "default": "ALT-a",
+      "editable": true,
+      "max_length": 60,
+      "type": "select",
+      "options": [
+        "ALT-a",
+        "PROP ORIGIN",
+        "J-WEB"
+      ]
+    },
+    {
+      "key": "chapter_number",
+      "label": "단원번호",
+      "default": "01",
+      "editable": true,
+      "max_length": 60,
+      "type": "integer",
+      "min": 1,
+      "max": 99
+    },
+    {
+      "key": "title",
+      "label": "단원명",
+      "default": "함수의 기초",
+      "editable": true,
+      "max_length": 60
+    },
+    {
+      "key": "subject",
+      "label": "과목",
+      "default": "수학",
+      "editable": true,
+      "max_length": 60
+    },
+    {
+      "key": "season",
+      "label": "시즌",
+      "default": "S4",
+      "editable": true,
+      "max_length": 60
+    },
+    {
+      "key": "sections",
+      "label": "소단원 목록",
+      "default": "함수의 뜻\n함숫값 구하기",
+      "editable": true,
+      "max_length": 365,
+      "type": "textarea",
+      "max_items": 6,
+      "item_max_length": 60
+    },
+    {
+      "key": "show_original_variant",
+      "label": "원본-변형 표시",
+      "default": "true",
+      "editable": true,
+      "max_length": 60,
+      "type": "checkbox"
+    },
+    {
+      "key": "watermark_transparency",
+      "label": "워터마크 투명도 (%)",
+      "default": "20",
+      "editable": true,
+      "max_length": 60,
+      "type": "range",
+      "min": 0,
+      "max": 100
+    }
+  ],
+  "front_matter": [
+    {
+      "kind": "divider1",
+      "section": "단원 간지",
+      "slots": []
+    },
+    {
+      "kind": "divider2",
+      "section": "소단원 목록",
+      "slots": []
+    }
+  ],
+  "pages": [
+    {
+      "kind": "body",
+      "section": "문항",
+      "slots": [
+        {
+          "index": 0,
+          "number": 1,
+          "x": 146,
+          "y": 762,
+          "width": 1029,
+          "height": 2495
+        },
+        {
+          "index": 1,
+          "number": 2,
+          "x": 1304,
+          "y": 762,
+          "width": 1029,
+          "height": 2495
+        }
+      ]
+    }
+  ]
+}

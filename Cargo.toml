@@ -1,0 +1,59 @@
+[package]
+name = "arbor-native"
+version = "0.4.3"
+edition = "2024"
+rust-version = "1.95"
+default-run = "arbor-native"
+publish = false
+description = "ARBOR native worksheet editor for Windows 11"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+eframe = { version = "0.38", default-features = false, features = ["wgpu_no_default_features", "default_fonts", "clipboard", "accesskit"] }
+resvg = { version = "0.47", default-features = false }
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
+include_dir = "0.7"
+lopdf = { version = "0.48", default-features = false }
+mitex = "0.2.4"
+regex = "1"
+rfd = "0.18"
+roxmltree = "0.21"
+rusqlite = { version = "0.38", features = ["bundled", "fallible_uint"] }
+serde = { version = "1", features = ["derive", "rc"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+tempfile = "3"
+typst = "0.15.1"
+typst-layout = "0.15.1"
+typst-assets = { version = "0.15.1", features = ["fonts"] }
+typst-pdf = "0.15.1"
+typst-render = "0.15.1"
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(not(windows))'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu"] }
+
+[target.'cfg(windows)'.dependencies]
+# Never probe a Vulkan ICD during Windows startup, even on hybrid GPUs.
+wgpu = { version = "30", default-features = false, features = ["dx12", "parking_lot"] }
+pollster = "1"
+clipboard-win = { version = "5.5", features = ["std"] }
+windows = { version = "0.62", features = ["Data_Pdf", "Graphics_Imaging", "Storage_Streams", "Win32_System_WinRT"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Storage_Packaging_Appx", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging"] }
+
+[build-dependencies]
+resvg = { version = "0.47", default-features = false }
+winresource = "0.1"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+debug = 0
+strip = "debuginfo"
+codegen-units = 16

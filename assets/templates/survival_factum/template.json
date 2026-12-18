@@ -1,0 +1,597 @@
+{
+  "id": "survival_factum",
+  "version": 2,
+  "name": "서바이벌 FACTUM",
+  "description": "46문항 · 20페이지 · 공통 22 + 선택과목 각 8",
+  "width": 2480,
+  "height": 3508,
+  "asset_template": "node_bridge",
+  "typography": {
+    "question_font_px": 39.77,
+    "number_font_px": 46.56
+  },
+  "fields": [
+    {
+      "key": "title",
+      "label": "타이틀",
+      "default": "2027학년도 서바이벌 FACTUM 모의고사",
+      "max_length": 55
+    },
+    {
+      "key": "subject",
+      "label": "과목명",
+      "default": "수학 영역",
+      "max_length": 16
+    },
+    {
+      "key": "period",
+      "label": "교시",
+      "default": "제 2교시",
+      "max_length": 10
+    },
+    {
+      "key": "form",
+      "label": "시험 유형",
+      "default": "홀수형",
+      "max_length": 8
+    }
+  ],
+  "pages": [
+    {
+      "kind": "cover",
+      "section": "",
+      "slots": [
+        {
+          "index": 0,
+          "number": 1,
+          "x": 130,
+          "y": 680,
+          "width": 1080,
+          "height": 1112
+        },
+        {
+          "index": 1,
+          "number": 2,
+          "x": 130,
+          "y": 1840,
+          "width": 1080,
+          "height": 1410
+        },
+        {
+          "index": 2,
+          "number": 3,
+          "x": 1268,
+          "y": 555,
+          "width": 1080,
+          "height": 1237
+        },
+        {
+          "index": 3,
+          "number": 4,
+          "x": 1268,
+          "y": 1840,
+          "width": 1080,
+          "height": 1410
+        }
+      ],
+      "question_type": "5지선다형"
+    },
+    {
+      "kind": "content",
+      "section": "",
+      "slots": [
+        {
+          "index": 4,
+          "number": 5,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 1321
+        },
+        {
+          "index": 5,
+          "number": 6,
+          "x": 130,
+          "y": 1684,
+          "width": 1080,
+          "height": 1566
+        },
+        {
+          "index": 6,
+          "number": 7,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "",
+      "slots": [
+        {
+          "index": 7,
+          "number": 8,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 1321
+        },
+        {
+          "index": 8,
+          "number": 9,
+          "x": 130,
+          "y": 1684,
+          "width": 1080,
+          "height": 1566
+        },
+        {
+          "index": 9,
+          "number": 10,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "",
+      "slots": [
+        {
+          "index": 10,
+          "number": 11,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 11,
+          "number": 12,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "",
+      "slots": [
+        {
+          "index": 12,
+          "number": 13,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 13,
+          "number": 14,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "",
+      "slots": [
+        {
+          "index": 14,
+          "number": 15,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 15,
+          "number": 16,
+          "x": 1268,
+          "y": 475,
+          "width": 1080,
+          "height": 1161
+        },
+        {
+          "index": 16,
+          "number": 17,
+          "x": 1268,
+          "y": 1684,
+          "width": 1080,
+          "height": 1566
+        }
+      ],
+      "labels": [
+        {
+          "text": "단답형",
+          "x": 1268,
+          "y": 335,
+          "width": 270,
+          "height": 80
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "",
+      "slots": [
+        {
+          "index": 17,
+          "number": 18,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 1321
+        },
+        {
+          "index": 18,
+          "number": 19,
+          "x": 130,
+          "y": 1684,
+          "width": 1080,
+          "height": 1566
+        },
+        {
+          "index": 19,
+          "number": 20,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "",
+      "slots": [
+        {
+          "index": 20,
+          "number": 21,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 21,
+          "number": 22,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "cover",
+      "section": "확률과 통계",
+      "slots": [
+        {
+          "index": 22,
+          "number": 23,
+          "x": 130,
+          "y": 680,
+          "width": 1080,
+          "height": 2570
+        },
+        {
+          "index": 23,
+          "number": 24,
+          "x": 1268,
+          "y": 555,
+          "width": 1080,
+          "height": 2695
+        }
+      ],
+      "question_type": "5지선다형"
+    },
+    {
+      "kind": "content",
+      "section": "확률과 통계",
+      "slots": [
+        {
+          "index": 24,
+          "number": 25,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 25,
+          "number": 26,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "확률과 통계",
+      "slots": [
+        {
+          "index": 26,
+          "number": 27,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 27,
+          "number": 28,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "확률과 통계",
+      "slots": [
+        {
+          "index": 28,
+          "number": 29,
+          "x": 130,
+          "y": 475,
+          "width": 1080,
+          "height": 2775
+        },
+        {
+          "index": 29,
+          "number": 30,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ],
+      "labels": [
+        {
+          "text": "단답형",
+          "x": 130,
+          "y": 335,
+          "width": 270,
+          "height": 80
+        }
+      ]
+    },
+    {
+      "kind": "cover",
+      "section": "미적분",
+      "slots": [
+        {
+          "index": 30,
+          "number": 23,
+          "x": 130,
+          "y": 680,
+          "width": 1080,
+          "height": 2570
+        },
+        {
+          "index": 31,
+          "number": 24,
+          "x": 1268,
+          "y": 555,
+          "width": 1080,
+          "height": 2695
+        }
+      ],
+      "question_type": "5지선다형"
+    },
+    {
+      "kind": "content",
+      "section": "미적분",
+      "slots": [
+        {
+          "index": 32,
+          "number": 25,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 33,
+          "number": 26,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "미적분",
+      "slots": [
+        {
+          "index": 34,
+          "number": 27,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 35,
+          "number": 28,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "미적분",
+      "slots": [
+        {
+          "index": 36,
+          "number": 29,
+          "x": 130,
+          "y": 475,
+          "width": 1080,
+          "height": 2775
+        },
+        {
+          "index": 37,
+          "number": 30,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ],
+      "labels": [
+        {
+          "text": "단답형",
+          "x": 130,
+          "y": 335,
+          "width": 270,
+          "height": 80
+        }
+      ]
+    },
+    {
+      "kind": "cover",
+      "section": "기하",
+      "slots": [
+        {
+          "index": 38,
+          "number": 23,
+          "x": 130,
+          "y": 680,
+          "width": 1080,
+          "height": 2570
+        },
+        {
+          "index": 39,
+          "number": 24,
+          "x": 1268,
+          "y": 555,
+          "width": 1080,
+          "height": 2695
+        }
+      ],
+      "question_type": "5지선다형"
+    },
+    {
+      "kind": "content",
+      "section": "기하",
+      "slots": [
+        {
+          "index": 40,
+          "number": 25,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 41,
+          "number": 26,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "기하",
+      "slots": [
+        {
+          "index": 42,
+          "number": 27,
+          "x": 130,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        },
+        {
+          "index": 43,
+          "number": 28,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "기하",
+      "slots": [
+        {
+          "index": 44,
+          "number": 29,
+          "x": 130,
+          "y": 475,
+          "width": 1080,
+          "height": 2775
+        },
+        {
+          "index": 45,
+          "number": 30,
+          "x": 1268,
+          "y": 315,
+          "width": 1080,
+          "height": 2935
+        }
+      ],
+      "labels": [
+        {
+          "text": "단답형",
+          "x": 130,
+          "y": 335,
+          "width": 270,
+          "height": 80
+        }
+      ]
+    }
+  ],
+  "watermark": {
+    "default_enabled": true,
+    "asset": "node_bridge/assets/watermark.png",
+    "x": 272,
+    "y": 1456,
+    "width": 2038,
+    "height": 623,
+    "opacity": 0.5
+  },
+  "sort_groups": [
+    {
+      "start": 0,
+      "end": 22
+    },
+    {
+      "start": 22,
+      "end": 30
+    },
+    {
+      "start": 30,
+      "end": 38
+    },
+    {
+      "start": 38,
+      "end": 46
+    }
+  ],
+  "source": "사용자 제공 서바이벌 21회 PDF의 20페이지 문항 배치; NODE 양식 공유"
+}

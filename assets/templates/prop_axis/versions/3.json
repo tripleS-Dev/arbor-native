@@ -1,0 +1,108 @@
+{
+  "id": "prop_axis",
+  "version": 3,
+  "name": "PROP · AXIS",
+  "description": "전체 문항 · 원본 단 구성 참고 · 내용에 맞춰 자동 배치",
+  "width": 2480,
+  "height": 3508,
+  "chrome": "prop_axis",
+  "pagination": "source_pages",
+  "typography": {
+    "question_font_px": 39.77,
+    "number_font_px": 46.56
+  },
+  "source_layout": {
+    "row_gap_px": 32,
+    "flow": "content"
+  },
+  "fields": [
+    {
+      "key": "title",
+      "label": "학년도·시험 구분",
+      "default": "2027학년도 S3_H1",
+      "max_length": 32,
+      "editable": true
+    },
+    {
+      "key": "series",
+      "label": "시리즈명",
+      "default": "PROP AXIS",
+      "max_length": 24,
+      "editable": true
+    },
+    {
+      "key": "code",
+      "label": "시험 코드",
+      "default": "SS-10",
+      "max_length": 16,
+      "editable": true
+    }
+  ],
+  "pages": [
+    {
+      "kind": "cover",
+      "section": "",
+      "slots": [
+        {
+          "index": 0,
+          "number": 1,
+          "x": 164.558,
+          "y": 777.989,
+          "width": 995,
+          "height": 2472.011
+        },
+        {
+          "index": 1,
+          "number": 2,
+          "x": 1254.925,
+          "y": 671.373,
+          "width": 995,
+          "height": 2578.627
+        }
+      ],
+      "row_anchors": [
+        [
+          777.989,
+          1829.639
+        ],
+        [
+          671.373,
+          1829.639
+        ]
+      ]
+    },
+    {
+      "kind": "content",
+      "section": "",
+      "slots": [
+        {
+          "index": 0,
+          "number": 1,
+          "x": 164.558,
+          "y": 279.945,
+          "width": 995,
+          "height": 2970.055
+        },
+        {
+          "index": 1,
+          "number": 2,
+          "x": 1254.925,
+          "y": 279.945,
+          "width": 995,
+          "height": 2970.055
+        }
+      ],
+      "row_anchors": [
+        [
+          279.945,
+          1745.046
+        ],
+        [
+          279.945,
+          1745.046
+        ]
+      ]
+    }
+  ],
+  "source": "사용자 제공 AXIS 시험지 PDF의 첫 페이지/본문 양식; 문항 제외"
+}
