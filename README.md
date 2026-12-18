@@ -1,8 +1,12 @@
-# ARBOR 편집기 · Windows 11
+# ARBOR 편집기 · Windows 11 및 macOS
 
-[Microsoft Store용 MSIX 빌드 및 검증](docs/MSIX.md)
+[Windows MSIX 빌드](docs/MSIX.md) · [macOS 앱 빌드 및 검증](docs/검증.md#macos)
 
-압축을 모두 풀고 **ARBOR.exe**를 실행하세요. 첫 실행에서는 창이 최대화되고 수식과 그래프가 들어 있는 12문항 예제가 열립니다. 다음부터는 마지막에 보던 문서와 창 크기를 기억합니다. **arbor-cli.exe**를 같은 폴더에 두면 MCP도 함께 사용할 수 있습니다.
+**Windows**에서는 압축을 모두 풀고 **ARBOR.exe**를 실행하세요. **arbor-cli.exe**를 같은 폴더에 두면 MCP도 함께 사용할 수 있습니다.
+
+**macOS**에서는 [빌드 안내](docs/검증.md#macos)에 따라 만든 DMG를 열고 **ARBOR.app**을 응용 프로그램 폴더로 복사하세요. MCP용 CLI가 앱에 포함됩니다. 아래 안내의 Ctrl은 Mac에서 **Command(⌘)**입니다. 찾기와 바꾸기는 **⌘F**로 엽니다.
+
+첫 실행에서는 창이 최대화되고 수식과 그래프가 들어 있는 12문항 예제가 열립니다. 다음부터는 마지막에 보던 문서와 창 크기를 기억합니다.
 
 ![문서 편집 화면](docs/screens/editor.png)
 
@@ -63,7 +67,7 @@
 
 **0.2.1부터 10 MB는 용량 절약을 위한 목표치입니다.** 그림·SVG 등 별도 자산을 제외한 기록이 이를 넘으면 구형 프로그램용 변경 전후 내용의 중복을 줄입니다. 그래도 10 MB가 넘으면 전체 복원 기록을 그대로 저장합니다. 대용량 기록을 다시 저장할 때도 0.2.1 이상을 사용하세요.
 
-운영체제의 기본 문서함 위치는 `%LOCALAPPDATA%\ARBOR\NativeEditor`입니다. 전체 백업 시 앱과 MCP를 모두 종료하고 이 폴더를 통째로 복사하세요. 다른 PC에 문서 하나를 옮길 때는 ARBOR로 내보내는 편이 간단합니다.
+기본 문서함은 Windows의 `%LOCALAPPDATA%\ARBOR\NativeEditor`, macOS의 `~/Library/Application Support/ARBOR/NativeEditor`에 있습니다. 전체 백업 시 앱과 MCP를 모두 종료하고 이 폴더를 통째로 복사하세요. 다른 PC에 문서 하나를 옮길 때는 ARBOR로 내보내는 편이 간단합니다.
 
 ## 같은 문서를 AI와 편집
 
@@ -71,6 +75,6 @@
 
 ## 실행 환경
 
-Windows 11 x64용 Rust 앱입니다. 편집 화면은 eframe·egui와 wgpu로 그리며 A4 미리보기와 PDF는 Typst로 조판합니다. WebView, 브라우저, 로컬 웹 서버, Node.js, Python 설치 없이 실행됩니다. 일반 PDF와 HWP를 새로 OCR하는 기능은 없습니다. macOS와 Android는 이번 배포 대상에 포함되지 않습니다.
+Windows 11 x64와 macOS 12 이상(Apple Silicon·Intel)을 대상으로 빌드합니다. 편집 화면은 eframe·egui와 wgpu로 그리며 A4 미리보기와 PDF는 Typst로 조판합니다. WebView, 브라우저, 로컬 웹 서버, Node.js, Python 설치 없이 실행됩니다. 일반 PDF와 HWP를 새로 OCR하는 기능은 없습니다.
 
 [빌드와 검증](docs/검증.md) · [외부 구성 요소](docs/외부%20구성%20요소.md)

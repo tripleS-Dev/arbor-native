@@ -130,7 +130,7 @@ impl Editor {
                     s.update("", true, |p| *p = updated);
                     s.close_dialog();
                     s.cursor = None;
-                    s.notify(format!("{changed}곳을 바꿨습니다. Ctrl+Z로 한 번에 되돌릴 수 있습니다."));
+                    s.notify(format!("{changed}곳을 바꿨습니다. {CMD}+Z로 한 번에 되돌릴 수 있습니다."));
                     Ok(())
                 });
             }

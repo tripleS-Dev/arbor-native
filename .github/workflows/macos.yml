@@ -1,0 +1,42 @@
+name: macOS DMG
+
+on:
+  push:
+    branches: ['build/macos-*']
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Mac build host
+        type: choice
+        options:
+          - macos-15
+          - macos-15-intel
+        default: macos-15
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: ${{ github.event_name == 'push' && fromJSON('["macos-15","macos-15-intel"]') || fromJSON(format('["{0}"]', inputs.runner)) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup update stable --no-self-update
+      - run: python3 scripts/package_macos.py
+        env:
+          RUSTUP_TOOLCHAIN: stable
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARBOR-${{ matrix.runner }}
+          path: |
+            dist/ARBOR-*-macOS-*.dmg
+            dist/ARBOR-*-macOS-*.dmg.sha256
+          if-no-files-found: error
+          retention-days: 7

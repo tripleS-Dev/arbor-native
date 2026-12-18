@@ -60,9 +60,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE."""
 
 
-def graph():
+def graph(triple=TRIPLE):
     command = ["cargo", "metadata", "--locked", "--offline", "--format-version", "1",
-               "--filter-platform", TRIPLE]
+               "--filter-platform", triple]
     meta = json.loads(subprocess.check_output(command, cwd=ROOT))
     nodes = {n["id"]: n for n in meta["resolve"]["nodes"]}
     pending = [meta["resolve"]["root"]]
@@ -79,14 +79,14 @@ def graph():
     return Path(meta["target_directory"]) / "release", packages
 
 
-def collect_notices(target, packages):
+def collect_notices(target, packages, platform="Windows x64"):
     target.mkdir(parents=True, exist_ok=True)
     for name, source in NOTICES.items():
         shutil.copyfile(ROOT / "assets" / source, target / name)
     # Keep supplier statements verbatim, even when many crates share the same
     # license text. Several workspace crates only ship a manifest SPDX entry.
     blocks = {}
-    lines = ["Rust dependencies, Windows x64", "name\tversion\tlicense\trepository\tauthors"]
+    lines = [f"Rust dependencies, {platform}", "name\tversion\tlicense\trepository\tauthors"]
     for p in sorted(packages, key=lambda k: (k["name"], k["version"])):
         name = p["name"]
         caption = name + " " + p["version"]

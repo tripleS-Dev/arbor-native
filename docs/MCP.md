@@ -1,5 +1,7 @@
 # 같은 문서를 편집기와 MCP에서 열기
 
+macOS에서는 `ARBOR.app`을 먼저 응용 프로그램 폴더에 복사한 다음 2단계부터 진행하세요. 앱 안의 `Contents/MacOS/arbor-cli`와 문서함 경로가 설정에 포함됩니다. 앱을 옮긴 경우 설정을 다시 복사하세요.
+
 1. ZIP은 압축을 모두 풀고 `ARBOR.exe`와 `arbor-cli.exe`를 같은 폴더에 두세요. MSIX는 Windows 설정 → 앱 → 고급 앱 설정 → 앱 실행 별칭에서 ARBOR의 `arbor-cli.exe`를 켭니다. ZIP에서 MSIX로 전환한 경우 다음 단계에서 연결 설정을 다시 복사하세요.
 2. 공유할 문서를 열고 화면 아래쪽 **MCP 연결** 또는 **ARBOR → MCP 연결**을 누릅니다.
 3. **Codex** 또는 **Claude Desktop**을 고릅니다. 파일을 확인만 하려면 **읽기 전용**을 켭니다. 편집하려면 이 옵션을 끕니다.

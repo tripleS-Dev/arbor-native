@@ -311,10 +311,17 @@ pub fn button(ui: &mut Ui, glyph: &str, label: &str, w: f32, h: f32, kind: Kind)
     }
     response.on_hover_cursor(CursorIcon::PointingHand)
 }
+pub const CMD: &str = if cfg!(target_os = "macos") { "Cmd" } else { "Ctrl" };
+
+pub fn keys(s: &str) -> std::borrow::Cow<'_, str> {
+    if cfg!(target_os = "macos") && s.contains("Ctrl") { s.replace("Ctrl", CMD).into() } else { s.into() }
+}
+
 pub fn tool(ui: &mut Ui, glyph: &str, tip: &str, active: bool) -> Response {
+    let tip = keys(tip);
     let resp = button(ui, glyph, "", 30., 30., if active { Kind::On } else { Kind::Bare });
-    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tip));
-    resp.on_hover_text(tip)
+    resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), tip.as_ref()));
+    resp.on_hover_text(tip.as_ref())
 }
 pub fn primary(ui: &mut Ui, g: &str, s: &str) -> Response {
     button(ui, g, s, 0., 34., Kind::Accent)
@@ -342,7 +349,7 @@ pub fn menu_row(ui: &mut Ui, glyph: &str, title: &str, shortcut: &str) -> bool {
     ui.painter().text(
         r.right_center() - vec2(9., 0.),
         Align2::RIGHT_CENTER,
-        shortcut,
+        keys(shortcut),
         normal(12.),
         colors().muted,
     );

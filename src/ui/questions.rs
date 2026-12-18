@@ -143,7 +143,7 @@ impl Editor {
         self.select(Some(start), true, false);
         self.selection.items.extend(start..start + count);
         self.scroll_list = true;
-        self.notify(format!("{count}문항을 붙여넣었습니다. Ctrl+Z로 되돌릴 수 있습니다."));
+        self.notify(format!("{count}문항을 붙여넣었습니다. {CMD}+Z로 되돌릴 수 있습니다."));
         Ok(())
     }
 }
@@ -313,7 +313,40 @@ mod clipboard {
     }
 }
 
-#[cfg(not(windows))]
+#[cfg(target_os = "macos")]
+mod clipboard {
+    use super::*;
+    use objc2_app_kit::NSPasteboard;
+    use objc2_foundation::{NSData, NSString, ns_string};
+
+    fn format() -> &'static NSString {
+        ns_string!("kr.arbor.questions.v1")
+    }
+
+    pub(super) fn write(_: &egui::Context, clip: &Questions) -> Result<()> {
+        let data = NSData::with_bytes(&clip.encode()?);
+        let text = clip.rows.iter().map(|q| q.text.as_str()).collect::<Vec<_>>().join("\n\n");
+        let text = NSString::from_str(if text.is_empty() { " " } else { &text });
+        let board = NSPasteboard::generalPasteboard();
+        board.clearContents();
+        ensure!(
+            board.setString_forType(&text, ns_string!("public.utf8-plain-text"))
+                && board.setData_forType(Some(&data), format()),
+            "클립보드에 문항을 복사할 수 없습니다."
+        );
+        Ok(())
+    }
+
+    pub(super) fn read(_: &egui::Context) -> Option<Result<Vec<u8>>> {
+        let data = NSPasteboard::generalPasteboard().dataForType(format())?;
+        if data.len() > MAX_BYTES {
+            return Some(Err(anyhow::anyhow!("문항을 읽을 수 없습니다.")));
+        }
+        Some(Ok(data.to_vec()))
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 mod clipboard {
     use super::*;
     const PREFIX: &str = "ARBOR.Questions.v1:";

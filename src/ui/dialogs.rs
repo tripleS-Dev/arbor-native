@@ -261,7 +261,9 @@ impl Editor {
     fn help_view(&mut self, ui: &mut Ui) {
         note(
             ui,
-            "종이나 왼쪽 목록에서 Ctrl+클릭으로 문항을 하나씩 선택하거나 해제하고, Shift+클릭으로 범위를 선택하세요. Ctrl+C로 복사한 뒤 다른 창에서 Ctrl+V를 누르면 선택한 문항 뒤에 붙습니다. 선택한 문항이 없으면 맨 끝에 추가됩니다.",
+            &keys(
+                "종이나 왼쪽 목록에서 Ctrl+클릭으로 문항을 하나씩 선택하거나 해제하고, Shift+클릭으로 범위를 선택하세요. Ctrl+C로 복사한 뒤 다른 창에서 Ctrl+V를 누르면 선택한 문항 뒤에 붙습니다. 선택한 문항이 없으면 맨 끝에 추가됩니다.",
+            ),
         );
         ui.add_space(5.);
         Grid::new("keyboard-help").num_columns(4).spacing([14., 10.]).show(ui, |ui| {
@@ -272,12 +274,17 @@ impl Editor {
                 ("Ctrl+Z / Y", "실행 취소 / 다시 실행", "Ctrl+P", "인쇄"),
                 ("Ctrl+Enter", "문항 추가", "Ctrl+D", "문항 복제"),
                 ("Ctrl+B / I / U", "굵게 / 기울임 / 밑줄", "Ctrl+M", "수식 열기"),
-                ("Ctrl+F / H", "찾기 / 바꾸기", "두 번 클릭", "문항 크게 편집"),
+                (
+                    if cfg!(target_os = "macos") { "Cmd+F" } else { "Ctrl+F / H" },
+                    "찾기 / 바꾸기",
+                    "두 번 클릭",
+                    "문항 크게 편집",
+                ),
                 ("F11", "인쇄 미리보기", "Esc", "편집·미리보기 닫기"),
             ] {
-                small_tag(ui, k, colors().green, colors().tint);
+                small_tag(ui, &keys(k), colors().green, colors().tint);
                 ui.label(v);
-                small_tag(ui, k2, colors().green, colors().tint);
+                small_tag(ui, &keys(k2), colors().green, colors().tint);
                 ui.label(v2);
                 ui.end_row();
             }
@@ -285,9 +292,15 @@ impl Editor {
         section(ui, "문항 작성");
         ui.label("수식은 $x^2$처럼 입력합니다. 수식만 한 줄에 두면 별도 줄로 표시됩니다. 문장을 선택한 뒤 조건 박스로 묶거나, 원본 대조에서 구간을 잘라 그림으로 넣을 수 있습니다.");
         section(ui, "저장과 내보내기");
-        ui.label("Ctrl+S로 현재 파일에 저장합니다. 자동 저장은 이 PC의 복구본만 갱신합니다. 사본 저장은 현재 파일을 바꾸지 않습니다. ARBOR 파일에는 삭제한 내용과 검수 메모도 남습니다. 다른 PC에서 파일을 열고 변경 기록에서 이전 버전을 복원할 수 있습니다. 학생에게는 일반 PDF를 전달하세요.");
+        ui.label(keys("Ctrl+S로 현재 파일에 저장합니다. 자동 저장은 이 PC의 복구본만 갱신합니다. 사본 저장은 현재 파일을 바꾸지 않습니다. ARBOR 파일에는 삭제한 내용과 검수 메모도 남습니다. 다른 PC에서 파일을 열고 변경 기록에서 이전 버전을 복원할 수 있습니다. 학생에게는 일반 PDF를 전달하세요.").as_ref());
         ui.add_space(6.);
-        ui.label(muted(format!("ARBOR Native  {}    ·    Windows 11 x64", env!("CARGO_PKG_VERSION"))));
+        let os = match (std::env::consts::OS, std::env::consts::ARCH) {
+            ("macos", "aarch64") => "macOS Apple Silicon",
+            ("macos", "x86_64") => "macOS Intel",
+            ("windows", "x86_64") => "Windows 11 x64",
+            (os, _) => os,
+        };
+        ui.label(muted(format!("ARBOR Native  {}    ·    {os}", env!("CARGO_PKG_VERSION"))));
         ui.label(muted(self.lib.root.display().to_string()));
     }
 }

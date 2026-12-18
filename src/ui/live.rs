@@ -226,7 +226,7 @@ impl Editor {
         {
             self.live.pending = Some(Pending { generation: self.generation, reply });
         } else {
-            self.save_error = Some("문서 동기화 작업이 종료됐습니다. Ctrl+S로 다시 시도하세요.".into());
+            self.save_error = Some(format!("문서 동기화 작업이 종료됐습니다. {CMD}+S로 다시 시도하세요."));
         }
     }
     fn acknowledge(&mut self, wait: bool) -> Result<()> {

@@ -1,9 +1,42 @@
 use anyhow::Result;
+#[cfg(not(target_os = "macos"))]
 use arbor_native::render::Book;
 
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 pub fn print(_: &Book, _: &str) -> Result<String> {
-    anyhow::bail!("현재 Windows 11에서만 인쇄할 수 있습니다.")
+    anyhow::bail!("인쇄는 Windows와 macOS에서 지원합니다.")
+}
+
+#[cfg(target_os = "macos")]
+pub fn print(pdf: &[u8], title: &str) -> Result<String> {
+    use anyhow::Context;
+    use objc2::{AnyThread, MainThreadMarker};
+    use objc2_app_kit::NSPrintInfo;
+    use objc2_foundation::{NSData, NSString};
+    use objc2_pdf_kit::{PDFDocument, PDFPrintScalingMode};
+
+    let main = MainThreadMarker::new().context("인쇄 창은 메인 스레드에서 열어야 합니다.")?;
+    let data = NSData::with_bytes(pdf);
+    // SAFETY: PDFKit receives our own validated export. AppKit runs synchronously on the main thread.
+    let doc = unsafe { PDFDocument::initWithData(PDFDocument::alloc(), &data) }
+        .context("인쇄용 PDF를 열 수 없습니다.")?;
+    let job = unsafe {
+        doc.printOperationForPrintInfo_scalingMode_autoRotate(
+            Some(&NSPrintInfo::sharedPrintInfo()),
+            PDFPrintScalingMode::PageScaleDownToFit,
+            true,
+            main,
+        )
+    }
+    .context("인쇄 작업을 만들 수 없습니다.")?;
+    job.setJobTitle(Some(&NSString::from_str(title)));
+    job.setShowsPrintPanel(true);
+    Ok(if job.runOperation() {
+        "인쇄 작업을 보냈습니다."
+    } else {
+        "인쇄를 취소했거나 완료하지 못했습니다."
+    }
+    .into())
 }
 
 #[cfg(windows)]

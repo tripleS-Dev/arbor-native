@@ -96,13 +96,6 @@ fn run(qa: Option<ui::Qa>, file: Option<&Path>, new_window: bool, qa_size: [f32;
             let software_only =
                 std::env::var_os("ARBOR_SOFTWARE_RENDERING").as_deref() == Some(std::ffi::OsStr::new("1"));
             let setup = graphics::setup(software_only).context("Windows 그래픽 초기화 실패")?;
-            if let Some(q) = &qa {
-                let info = setup.adapter.get_info();
-                std::fs::write(
-                    q.folder.join("renderer.txt"),
-                    format!("{:?} {:?} {}", info.backend, info.device_type, info.name),
-                )?;
-            }
             eframe::WgpuConfiguration { wgpu_setup: setup.into(), ..Default::default() }
         },
         ..Default::default()
@@ -111,6 +104,15 @@ fn run(qa: Option<ui::Qa>, file: Option<&Path>, new_window: bool, qa_size: [f32;
         "ARBOR",
         options,
         Box::new(move |cc| {
+            if let (Some(q), Some(state)) = (&qa, &cc.wgpu_render_state) {
+                let info = state.adapter.get_info();
+                std::fs::write(
+                    q.folder.join("renderer.txt"),
+                    format!("{:?} {:?} {}", info.backend, info.device_type, info.name),
+                )?;
+            }
+            #[cfg(target_os = "macos")]
+            window::route_quit_to_window();
             let mut app = ui::Editor::new(&cc.egui_ctx, lib, doc, qa, placement);
             if let Some(e) = initial_error {
                 app.problem(e);

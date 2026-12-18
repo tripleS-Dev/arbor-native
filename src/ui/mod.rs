@@ -164,6 +164,8 @@ struct Notice {
     until: Instant,
 }
 enum Finished {
+    #[cfg(target_os = "macos")]
+    Print(Vec<u8>, String),
     Open(Box<OpenDocument>, Vec<String>, Vec<String>),
     Batch(Vec<BatchRow>),
     UndoBatch(bool, usize),
@@ -625,6 +627,11 @@ impl Editor {
         self.ctx.send_viewport_cmd(ViewportCommand::Close);
     }
     fn shortcuts(&mut self) {
+        #[cfg(target_os = "macos")]
+        if self.ctx.input_mut(|i| i.consume_key(Modifiers::COMMAND, Key::W)) {
+            self.exit();
+            return;
+        }
         if self.modal == Dialog::None
             && self.error.is_none()
             && self.ctx.input_mut(|i| {
@@ -718,7 +725,7 @@ impl Editor {
             self.act(Self::save_current);
         } else if key(ctrl, Key::O) {
             self.act(Self::pick_files);
-        } else if key(ctrl, Key::F) || key(ctrl, Key::H) {
+        } else if key(ctrl, Key::F) || (!cfg!(target_os = "macos") && key(ctrl, Key::H)) {
             self.show(Dialog::Search);
         } else if key(ctrl, Key::P) {
             self.act(|s| s.output(Output::Print));

@@ -247,10 +247,16 @@ impl Library {
         let path = if let Some(root) = std::env::var_os("ARBOR_NATIVE_DATA") {
             PathBuf::from(root)
         } else {
+            #[cfg(target_os = "macos")]
+            let data = std::env::home_dir()
+                .context("홈 폴더를 찾을 수 없습니다.")?
+                .join("Library/Application Support");
+            #[cfg(not(target_os = "macos"))]
             let data = std::env::var_os("LOCALAPPDATA")
                 .or_else(|| std::env::var_os("HOME"))
+                .map(PathBuf::from)
                 .context("문서함 위치를 확인할 수 없습니다.")?;
-            PathBuf::from(data).join("ARBOR").join("NativeEditor")
+            data.join("ARBOR").join("NativeEditor")
         };
         Self::open(path)
     }

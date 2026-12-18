@@ -1,6 +1,8 @@
 use super::*;
 use std::path::Path;
 
+const CLI: &str = if cfg!(windows) { "arbor-cli.exe" } else { "arbor-cli" };
+
 fn packaged() -> bool {
     #[cfg(windows)]
     {
@@ -22,7 +24,7 @@ fn cli_command(exe: &Path, packaged: bool, local: Option<&Path>) -> std::path::P
             .map(|dir| dir.join("Microsoft").join("WindowsApps").join("arbor-cli.exe"))
             .unwrap_or_else(|| "arbor-cli.exe".into());
     }
-    exe.with_file_name("arbor-cli.exe")
+    exe.with_file_name(CLI)
 }
 
 fn settings(exe: &Path, root: &Path, client: usize, readonly: bool) -> String {
@@ -74,7 +76,7 @@ impl Editor {
         let local = std::env::var_os("LOCALAPPDATA").map(std::path::PathBuf::from);
         let packaged = packaged();
         let exe = cli_command(&current, packaged, local.as_deref());
-        let available = current.with_file_name("arbor-cli.exe").is_file();
+        let available = current.with_file_name(CLI).is_file();
         let config = settings(&exe, &self.lib.root, self.client, self.readonly);
         ui.add_space(9.);
         step(
@@ -102,7 +104,7 @@ impl Editor {
                 });
         });
         if !available {
-            ui.colored_label(c.danger, "ARBOR.exe와 같은 폴더에 arbor-cli.exe가 필요합니다.");
+            ui.colored_label(c.danger, format!("편집기 실행 파일과 같은 폴더에 {CLI}가 필요합니다."));
         } else if packaged {
             ui.label("Windows 설정에서 앱 실행 별칭 arbor-cli.exe를 켜세요.");
         }
@@ -181,8 +183,14 @@ mod tests {
                 cli_command(&app, true, Some(local)),
                 local.join("Microsoft/WindowsApps/arbor-cli.exe")
             );
-            assert_eq!(cli_command(&app, false, Some(local)), app.with_file_name("arbor-cli.exe"));
+            assert_eq!(cli_command(&app, false, Some(local)), app.with_file_name(CLI));
         }
+    }
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn bundled_cli_is_next_to_editor() {
+        let app = Path::new("/Applications/ARBOR.app/Contents/MacOS/ARBOR");
+        assert_eq!(cli_command(app, false, None), app.with_file_name("arbor-cli"));
     }
     #[test]
     fn paths_survive_both_settings_formats() {

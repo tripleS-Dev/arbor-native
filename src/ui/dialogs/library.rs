@@ -614,11 +614,11 @@ impl Editor {
                     self.new_prompt();
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    ui.label(muted(if archived {
+                    ui.label(muted(keys(if archived {
                         "보관한 문서를 복원해 다시 편집할 수 있습니다."
                     } else {
                         "Ctrl+S로 파일에 저장합니다. 자동 저장은 이 PC에만 적용됩니다."
-                    }));
+                    })));
                 });
             });
         }

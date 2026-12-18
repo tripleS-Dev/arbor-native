@@ -4,6 +4,27 @@ use serde::{Deserialize, Serialize};
 
 pub const MIN_SIZE: [f32; 2] = [920., 560.];
 
+#[cfg(target_os = "macos")]
+pub fn route_quit_to_window() {
+    use objc2::{MainThreadMarker, sel};
+    use objc2_app_kit::NSApplication;
+
+    // Each editor process owns one window. winit's default terminate: bypasses
+    // its CloseRequested event and the editor's save/discard dialog.
+    let app = NSApplication::sharedApplication(MainThreadMarker::new().expect("main event loop"));
+    let Some(menu) = app.mainMenu().and_then(|m| m.itemAtIndex(0)).and_then(|i| i.submenu()) else {
+        return;
+    };
+    for index in 0..menu.numberOfItems() {
+        if let Some(item) = menu.itemAtIndex(index)
+            && item.action() == Some(sel!(terminate:))
+        {
+            // SAFETY: NSWindow's performClose: has the standard single-sender action signature.
+            unsafe { item.setAction(Some(sel!(performClose:))) };
+        }
+    }
+}
+
 #[cfg(windows)]
 pub fn set_caption_colors(
     window: &impl eframe::wgpu::rwh::HasWindowHandle,

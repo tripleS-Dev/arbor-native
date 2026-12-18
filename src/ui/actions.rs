@@ -30,6 +30,11 @@ impl Editor {
             Ok(result) => {
                 self.task = None;
                 match result {
+                    #[cfg(target_os = "macos")]
+                    Ok(Finished::Print(pdf, title)) => self.act(|s| {
+                        s.notify(crate::printing::print(&pdf, &title)?);
+                        Ok(())
+                    }),
                     Ok(Finished::Open(doc, ids, errors)) => {
                         if self.modal == Dialog::Library && self.library.tab == 2 {
                             self.library.filter.clear();
@@ -118,9 +123,11 @@ impl Editor {
         Ok(())
     }
     pub(super) fn pick_files(&mut self) -> Result<()> {
+        // macOS filters on the final extension. The importer verifies the ARBOR payload.
+        let pdf_ext = if cfg!(target_os = "macos") { "pdf" } else { "arbor.pdf" };
         let files = rfd::FileDialog::new()
             .set_title("ARBOR 파일 열기")
-            .add_filter("ARBOR 문서", &["arbor", "arbor.pdf"])
+            .add_filter("ARBOR 문서", &["arbor", pdf_ext])
             .pick_files();
         if let Some(paths) = files {
             self.import(paths)?;
@@ -256,12 +263,17 @@ impl Editor {
                         Some(b) => b,
                         None => Arc::new(Engine::default().compose(&doc.project, &doc.assets)?),
                     };
+                    #[cfg(not(target_os = "macos"))]
                     if fmt == Format::Print {
                         book.check(&doc.project)?;
                         let message = crate::printing::print(&book, doc.project.title())?;
                         return Ok(Finished::Written(message, None));
                     }
                     let pdf = book.pdf(&doc.project)?;
+                    #[cfg(target_os = "macos")]
+                    if fmt == Format::Print {
+                        return Ok(Finished::Print(pdf, doc.project.title().to_owned()));
+                    }
                     if fmt == Format::PlainPdf {
                         archive::atomic(&path, None, |f| {
                             f.write_all(&pdf)?;
@@ -372,7 +384,7 @@ impl Editor {
             s.select(selected, true, action == "add");
             s.scroll_list = true;
             if action == "delete" {
-                s.notify("문항을 삭제했습니다. Ctrl+Z로 되돌릴 수 있습니다.");
+                s.notify(format!("문항을 삭제했습니다. {CMD}+Z로 되돌릴 수 있습니다."));
             }
             Ok(())
         });

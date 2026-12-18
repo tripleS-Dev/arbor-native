@@ -9,6 +9,8 @@ use image::{AnimationDecoder, DynamicImage, ImageDecoder, ImageReader, Rgb, RgbI
 use serde_json::Value;
 use std::{collections::HashMap, io::Cursor};
 
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(windows)]
 mod windows;
 
@@ -83,8 +85,10 @@ fn decode(bytes: Vec<u8>, ext: &str, index: u32) -> Result<DynamicImage> {
     if matches!(ext, "pdf" | "tif" | "tiff") {
         #[cfg(windows)]
         return windows::decode(bytes, ext == "pdf", index);
-        #[cfg(not(windows))]
-        anyhow::bail!("PDF와 TIFF 원본 복원은 Windows에서 지원합니다.");
+        #[cfg(target_os = "macos")]
+        return macos::decode(bytes, ext == "pdf", index);
+        #[cfg(not(any(windows, target_os = "macos")))]
+        anyhow::bail!("PDF와 TIFF 원본 복원은 Windows와 macOS에서 지원합니다.");
     }
     if index > 0 {
         let (mut frames, orientation) = match ext {

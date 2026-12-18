@@ -254,7 +254,7 @@ impl Editor {
         ui.painter().text(r.left_center() + vec2(22., 0.), Align2::LEFT_CENTER, status, normal(12.5), fg);
         resp.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, status));
         if resp
-            .on_hover_text(format!("{tip}\n파일에 저장  Ctrl+S"))
+            .on_hover_text(format!("{tip}\n파일에 저장  {CMD}+S"))
             .on_hover_cursor(CursorIcon::PointingHand)
             .clicked()
         {
@@ -310,7 +310,9 @@ impl Editor {
                 {
                     self.act(Self::open_batch);
                 }
-                if plain(ui, ph::FOLDER_OPEN, "파일 열기").on_hover_text("파일 열기  Ctrl+O").clicked()
+                if plain(ui, ph::FOLDER_OPEN, "파일 열기")
+                    .on_hover_text(keys("파일 열기  Ctrl+O").as_ref())
+                    .clicked()
                 {
                     self.act(Self::pick_files);
                 }
@@ -506,7 +508,7 @@ impl Editor {
         });
         sep(ui);
         if plain(ui, ph::FUNCTION, if compact { "" } else { "수식" })
-            .on_hover_text("수식 넣기  Ctrl+M")
+            .on_hover_text(keys("수식 넣기  Ctrl+M").as_ref())
             .clicked()
             && self.selected_or_first()
         {
@@ -519,7 +521,7 @@ impl Editor {
         }
         sep(ui);
         if plain(ui, ph::PLUS, if width < 980. { "" } else { "문항 추가" })
-            .on_hover_text("문항 추가  Ctrl+Enter")
+            .on_hover_text(keys("문항 추가  Ctrl+Enter").as_ref())
             .clicked()
         {
             self.structure("add", None);
