@@ -358,7 +358,7 @@ impl Editor {
         let c = colors();
         let screen = ui.ctx().content_rect();
         let h = (screen.height() * 0.60).min(595.).min(screen.height() - 232.).max(238.);
-        ui.label(muted("버전을 선택해 비교하세요. 복원하면 현재 내용도 기록에 남습니다."));
+        ui.label(muted(keys("복원하면 모든 문항과 그림이 선택한 시점으로 돌아갑니다. Ctrl+Z로 취소할 수 없으며, 변경 기록에서 직전 버전을 복원할 수 있습니다.")));
         ui.add_space(14.);
         let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), h), Sense::hover());
         let left = Rect::from_min_max(r.min - vec2(25., 0.), pos2(r.left() + 273., r.bottom() + 1.));
@@ -401,7 +401,7 @@ impl Editor {
             let can_restore = fresh && rev.is_some_and(|n| n != self.doc.project.revision);
             if ui
                 .add_enabled_ui(can_restore, |ui| {
-                    button(ui, ph::ARROW_COUNTER_CLOCKWISE, "이 버전으로 복원", 140., 37., Kind::Accent)
+                    button(ui, ph::ARROW_COUNTER_CLOCKWISE, "문서 전체 복원", 140., 37., Kind::Accent)
                 })
                 .inner
                 .clicked()

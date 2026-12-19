@@ -99,7 +99,8 @@ async def run(folder: Path):
         assert conflict.isError, conflict
         assert (await writer.call_tool("edit_document", {"document_id": doc, "revision": stale, "merge": False, "title": "Strict"})).isError
         templates = await call(reader, "list_templates")
-        assert len(templates) == 11
+        assert len(templates) == 13, [item["id"] for item in templates]
+        assert {"anchor2", "just2"} <= {item["id"] for item in templates if item.get("native")}
         design = await call(writer, "create_template", design={"name": "산뜻한 학습지", "header": "band"})
         targets = [{"id": doc, "revision": merged["revision"]}]
         trial = await call(writer, "batch_edit", targets=targets, pattern="{nn}회 {title}", template_id=design["id"])

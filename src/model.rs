@@ -208,12 +208,18 @@ pub struct Region {
 }
 impl Region {
     pub fn full_column(&self) -> bool {
-        self.extra.get("arbor_full_column") == Some(&Value::Bool(true))
+        self.full_column_override().unwrap_or(false)
+    }
+    pub fn full_column_override(&self) -> Option<bool> {
+        self.extra.get("arbor_full_column").and_then(Value::as_bool)
     }
     pub fn set_full_column(&mut self, enabled: bool) {
+        self.set_full_column_override(enabled.then_some(true));
+    }
+    pub fn set_full_column_override(&mut self, value: Option<bool>) {
         let extra = Arc::make_mut(&mut self.extra);
-        if enabled {
-            extra.insert("arbor_full_column".into(), Value::Bool(true));
+        if let Some(enabled) = value {
+            extra.insert("arbor_full_column".into(), Value::Bool(enabled));
         } else {
             extra.remove("arbor_full_column");
         }

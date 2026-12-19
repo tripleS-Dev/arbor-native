@@ -261,26 +261,29 @@ impl Editor {
     fn dropzone(&mut self, ui: &mut Ui) {
         let w = ui.available_width();
         let c = colors();
-        let (r, resp) = ui.allocate_exact_size(vec2(w, 89.), Sense::click());
+        let compact = ui.ctx().content_rect().height() < 610.;
+        let (r, resp) = ui.allocate_exact_size(vec2(w, if compact { 51. } else { 89. }), Sense::click());
         let hovered = resp.hovered() || ui.input(|i| !i.raw.hovered_files.is_empty());
         let painter = ui.painter_at(r.expand(1.));
         painter.rect_filled(r, 9, if hovered { c.tint_hover } else { c.tint });
         painter.rect_stroke(r, 9, (1., if hovered { c.green } else { c.line }), StrokeKind::Inside);
         ph::draw(&painter, r.left_center() + vec2(35., 0.), ph::UPLOAD, 25., c.green);
         painter.text(
-            r.min + vec2(64., 33.),
+            r.min + vec2(64., if compact { 25.5 } else { 33. }),
             Align2::LEFT_CENTER,
             ".ARBOR 파일을 놓거나 클릭해서 열기",
             bold(15.2),
             c.accent,
         );
-        painter.text(
-            r.min + vec2(64., 57.),
-            Align2::LEFT_CENTER,
-            "여러 파일을 함께 선택할 수 있습니다. ZIP형과 PDF형을 모두 지원합니다.",
-            normal(12.5),
-            c.muted,
-        );
+        if !compact {
+            painter.text(
+                r.min + vec2(64., 57.),
+                Align2::LEFT_CENTER,
+                "여러 파일을 함께 선택할 수 있습니다. ZIP형과 PDF형을 모두 지원합니다.",
+                normal(12.5),
+                c.muted,
+            );
+        }
         let target = Rect::from_center_size(r.right_center() - vec2(66., 0.), vec2(87., 35.));
         painter.rect(target, 7, c.control, (1., c.stroke), StrokeKind::Inside);
         painter.text(target.center(), Align2::CENTER_CENTER, "파일 선택", bold(13.5), c.strong);
@@ -570,8 +573,11 @@ impl Editor {
             .cloned()
             .collect();
         self.library_filter(ui, docs.len());
+        // Reserve the footer before allocating the independently scrolling list.
+        let available = (ui.clip_rect().bottom() - ui.cursor().top() - 80.).clamp(66., 423.);
         if docs.is_empty() {
-            let (r, _) = ui.allocate_exact_size(vec2(ui.available_width(), 114.), Sense::hover());
+            let (r, _) =
+                ui.allocate_exact_size(vec2(ui.available_width(), available.min(114.)), Sense::hover());
             ui.painter().text(
                 r.center(),
                 Align2::CENTER_CENTER,
@@ -586,10 +592,11 @@ impl Editor {
         } else if batch {
             self.batch_table(ui, &docs);
         } else {
-            let h = (ui.ctx().content_rect().height() - 390.).clamp(140., 423.);
+            let h = (available / 66.).floor() * 66.;
             ui.spacing_mut().item_spacing.y = 0.;
             ScrollArea::vertical()
                 .id_salt(("file-list", archived))
+                .min_scrolled_height(66.)
                 .max_height(h)
                 .auto_shrink([false, true])
                 .show_rows(ui, 66., docs.len(), |ui, range| {
@@ -688,4 +695,41 @@ impl Editor {
             });
         });
     }
+}
+
+#[test]
+fn recent_documents_footer_fits_small_windows() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let lib = Library::open(temp.path())?;
+    let doc = lib.startup()?;
+    for n in 0..8 {
+        lib.create(&format!("QA {n}"), false)?;
+    }
+    let ctx = egui::Context::default();
+    let mut editor = Editor::new(&ctx, lib, doc, None, Default::default());
+    editor.refresh_library()?;
+    editor.modal = Dialog::Library;
+    for size in [vec2(880., 490.), vec2(920., 560.), vec2(1280., 900.)] {
+        let screen = Rect::from_min_size(Pos2::ZERO, size);
+        let mut frame =
+            || ctx.run_ui(RawInput { screen_rect: Some(screen), ..Default::default() }, |_| editor.dialogs());
+        for _ in 0..3 {
+            frame().textures_delta.clear();
+        }
+        let mut output = frame();
+        output.textures_delta.clear();
+        let button = output.shapes.iter().rev().find_map(|s| match &s.shape {
+            Shape::Text(t) if t.galley.text() == "일괄 편집" => {
+                Some((s.clip_rect, t.visual_bounding_rect().center()))
+            }
+            _ => None,
+        });
+        let (clip, center) = button.expect("recent documents footer");
+        assert!(center.y > screen.center().y, "expected the footer, not the tab");
+        assert!(
+            clip.intersect(screen).contains_rect(Rect::from_center_size(center, vec2(10., 36.))),
+            "{size:?} {clip:?} {center:?}"
+        );
+    }
+    Ok(())
 }

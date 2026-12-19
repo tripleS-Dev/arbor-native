@@ -217,8 +217,8 @@ fn region(base: &Region, a: &Region, b: &Region) -> Result<Region> {
     let mut out = b.clone();
     out.text = merge_text(&base.text, &a.text, &b.text)?;
     out.info = object(&base.info, &a.info, &b.info)?;
-    if a.full_column() != base.full_column() {
-        out.set_full_column(a.full_column());
+    if a.full_column_override() != base.full_column_override() {
+        out.set_full_column_override(a.full_column_override());
     }
     let manual_a = boxes_in(base, &a.text) != a.box_structure;
     let manual_b = boxes_in(base, &b.text) != b.box_structure;

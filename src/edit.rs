@@ -315,12 +315,12 @@ pub fn differences(a: &Project, b: &Project) -> Vec<Value> {
                 id,
             );
         }
-        if q.full_column() != r.full_column() {
+        if q.full_column_override() != r.full_column_override() {
             record(
                 "full_column",
                 &format!("{n}번 한 단 전체 사용"),
-                json!(r.full_column()),
-                json!(q.full_column()),
+                json!(r.full_column_override()),
+                json!(q.full_column_override()),
                 id,
             );
         }

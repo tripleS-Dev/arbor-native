@@ -208,7 +208,7 @@ pub struct Editor {
     total: usize,
     zoom: Zoom,
     scale: f32,
-    canvas_origin: Option<(f32, f32)>,
+    canvas_origin: Option<canvas::CanvasOrigin>,
     preview: bool,
     outline: bool,
     inspector: bool,

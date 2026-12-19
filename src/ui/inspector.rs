@@ -688,7 +688,8 @@ impl Editor {
         }
         ui.add_space(3.);
         if arbor_native::render::layout::supports_full_column(&self.doc.project) {
-            let mut full = self.doc.project.regions[i].full_column();
+            let default = arbor_native::render::layout::full_column_default(&self.doc.project, i);
+            let mut full = self.doc.project.regions[i].full_column_override().unwrap_or(default);
             if ui
                 .checkbox(&mut full, "긴 문항 · 한 단 전체 사용")
                 .on_hover_text(
@@ -696,7 +697,9 @@ impl Editor {
                 )
                 .changed()
             {
-                self.update("full_column", true, |p| p.regions[i].set_full_column(full));
+                self.update("full_column", true, |p| {
+                    p.regions[i].set_full_column_override((full != default).then_some(full));
+                });
             }
         }
         self.score_input(ui, i);

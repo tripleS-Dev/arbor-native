@@ -328,9 +328,22 @@ fn anchor(p: &Project, patterns: &'static [Value], order: &[usize]) -> Vec<Sheet
     pages
 }
 
-fn source_pages(p: &Project, t: &'static Value, order: &[usize], heights: &[f64]) -> Vec<Sheet> {
-    let pats = t["pages"].as_array().unwrap();
-    let gap = num(&t["source_layout"], "row_gap_px");
+fn axis_essay_start(p: &Project, items: &[(usize, usize)]) -> usize {
+    let start = p.field("essay_start").parse::<usize>().unwrap_or(0);
+    static LABEL: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"^[\s#*]*(?:\d{1,3}\s*[.)．]?\s*)?[\s*\[【(<〈]*서\s*술\s*형(?:$|[^가-힣]|문항)").unwrap()
+    });
+    items
+        .iter()
+        .position(
+            |&(number, index)| {
+                if start > 0 { number + 1 == start } else { LABEL.is_match(&p.regions[index].text) }
+            },
+        )
+        .unwrap_or(items.len())
+}
+
+fn source_items(p: &Project, order: &[usize]) -> Vec<(usize, usize)> {
     // The original pages determine reading order, never output page breaks.
     let mut items: Vec<_> = order.iter().copied().enumerate().collect();
     if p.options.sort_by_number != Some(true) && !p.settings.manual_order {
@@ -347,6 +360,32 @@ fn source_pages(p: &Project, t: &'static Value, order: &[usize], heights: &[f64]
                 .then_with(|| a.xyxy[1].total_cmp(&b.xyxy[1]))
         });
     }
+    items
+}
+
+fn column_default(p: &Project, pos: usize, essay: usize) -> bool {
+    p.template_id() == "prop_axis" && pos >= p.regions.len().saturating_sub(6).min(essay)
+}
+
+pub fn full_column_default(p: &Project, index: usize) -> bool {
+    if p.template_id() != "prop_axis" {
+        return false;
+    }
+    let items = source_items(p, &order(p));
+    items
+        .iter()
+        .position(|&(_, i)| i == index)
+        .is_some_and(|pos| column_default(p, pos, axis_essay_start(p, &items)))
+}
+
+fn source_pages(p: &Project, t: &'static Value, order: &[usize], heights: &[f64]) -> Vec<Sheet> {
+    let pats = t["pages"].as_array().unwrap();
+    let gap = num(&t["source_layout"], "row_gap_px");
+    let items = source_items(p, order);
+    let essay = if p.template_id() == "prop_axis" { axis_essay_start(p, &items) } else { items.len() };
+    let full_column = |pos: usize| {
+        p.regions[items[pos].1].full_column_override().unwrap_or_else(|| column_default(p, pos, essay))
+    };
     let need = |i: usize| heights.get(i).copied().unwrap_or(0.).ceil() + 4.;
     let mut pages = vec![];
     let mut pos = 0;
@@ -354,19 +393,34 @@ fn source_pages(p: &Project, t: &'static Value, order: &[usize], heights: &[f64]
     while pos < order.len() {
         let pattern = &pats[pages.len().min(pats.len() - 1)];
         let mut page = Sheet::from(pattern);
+        let end = if pos < essay { essay } else { items.len() };
+        let section = &items[..end];
+        if pos == essay {
+            page.section = "서술형 문항".into();
+            carry_full = false;
+        }
         for (col, bounds) in pattern["slots"].as_array().unwrap().iter().enumerate() {
-            let Some(&(number, index)) = items.get(pos) else { break };
+            let Some(&(number, index)) = section.get(pos) else { break };
             let mut top = Slot::from(bounds, index, number + 1);
+            // The AXIS cover capsule ends at pixel 777 on the 3508px master.
+            if p.template_id() == "prop_axis" && page.kind == "cover" && col == 0 {
+                let inset = (777. + gap - top.y).max(0.);
+                top.y += inset;
+                top.h -= inset;
+            }
+            if pos == essay && page.kind != "cover" {
+                top.y += 106.;
+                top.h -= 106.;
+            }
             let bottom = top.y + top.h;
             let anchor = pattern["row_anchors"][col][1].as_f64();
-            let full = carry_full
-                || p.regions[index].full_column()
-                || anchor.is_some_and(|y| top.y + need(index) + gap > y);
+            let full =
+                carry_full || full_column(pos) || anchor.is_some_and(|y| top.y + need(index) + gap > y);
             carry_full = false;
             pos += 1;
             if !full
-                && let Some(&(next_number, next)) = items.get(pos)
-                && !p.regions[next].full_column()
+                && let Some(&(next_number, next)) = section.get(pos)
+                && !full_column(pos)
             {
                 let y = anchor.unwrap_or_else(|| {
                     (top.y + need(index) + gap).max((top.y + top.h / 2.).min(bottom - need(next)))

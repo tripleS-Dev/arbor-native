@@ -221,11 +221,9 @@ impl Paper {
         self.place(x, y, &format!("#image({file},width:{w:.4}pt,height:{h:.4}pt,fit:\"stretch\")"));
         Ok(())
     }
-    fn title_px(&self, p: &Project, d: &Preset, margin: f64) -> f64 {
-        let names = if d.names && d.header != "plain" { 755. } else { 0. };
-        let inset = if matches!(d.header.as_str(), "band" | "frame") { 120. } else { 0. };
+    fn title_px(&self, p: &Project, width: f64) -> f64 {
         let units = p.title().chars().map(|ch| if ch.is_ascii() { 0.64 } else { 1. }).sum::<f64>().max(1.);
-        ((2390. - 2. * margin / X - names - inset) / units).floor().clamp(28., 102.)
+        (width / X / units).floor().clamp(28., 102.)
     }
     fn worksheet(&mut self, p: &Project, d: &Preset, number: usize, total: usize) {
         let m = (d.margin as f64 * 2480. / 210.).round() * X;
@@ -321,11 +319,12 @@ impl Paper {
         }
         let left = x + if subject_width > 0. { subject_width + 35. * X } else { 0. };
         let reserve = if d.names { (694. + 38.) * X } else { 0. };
+        let names_above = plain || (d.names && self.title_px(p, inner - reserve) < 65.);
         self.label(
             &p.settings.subtitle,
             left,
             course_y + 19.5 * Y,
-            right - left - if plain { reserve } else { 0. },
+            right - left - if names_above { reserve } else { 0. },
             42. * Y,
             "left",
             false,
@@ -333,8 +332,8 @@ impl Paper {
             "subtitle",
         );
         let y = if band || frame { 316. } else { 288. };
-        let width = inner - if plain { 0. } else { reserve };
-        let size = self.title_px(p, d, m) * Y;
+        let width = inner - if names_above { 0. } else { reserve };
+        let size = self.title_px(p, width) * Y;
         let align = if plain { "center" } else { "left" };
         self.face = "ui-heavy";
         self.label(p.title(), x, y * Y, width, size, align, true, fg, "title");
@@ -342,7 +341,7 @@ impl Paper {
         if d.names {
             let fg = if band { "#FFFFFF" } else { "#3E4B47" };
             let stroke = if band { "#FFFFFF" } else { "#7F8D8A" };
-            let baseline = if plain { 212. } else { y + 87. };
+            let baseline = if names_above { course_y / Y + 60. } else { y + 87. };
             for (caption, start, width) in [("학번", 590., 180.), ("이름", 254., 254.)] {
                 self.label(
                     caption,
@@ -448,12 +447,16 @@ impl Paper {
             heading(&code, 110., 89.88, 375., 16.32, "center", "code");
             heading("성명", 158.68, 119.67, 26.62, 9., "center", "");
             heading("과목코드", 253.54, 119.67, 49.78, 9., "center", "");
-            heading("선택형 문항", 104.34, 169.5, 129.65, 10.5, "center", "");
+            let label = if s.section.is_empty() { "선택형 문항" } else { &s.section };
+            heading(label, 104.34, 169.5, 129.65, 10.5, "center", "");
         } else {
             heading(p.field("series"), 43.92, 34.73, 158., 12.24, "left", "series");
             let (_, exam) = templates::axis_title_parts(p.title());
             heading(exam, 212., 33.66, 164., 14.76, "center", "exam_type");
             heading(&code, 389., 34.73, 164.2, 12.24, "right", "code");
+            if !s.section.is_empty() {
+                heading(&s.section, 104.34, 69., 129.65, 10.5, "center", "");
+            }
         }
         self.face = "axis-heading";
         self.label(
@@ -698,6 +701,21 @@ pub fn compose(p: &Project, s: &Sheet, number: usize, total: usize, note_y: Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn long_worksheet_titles_use_the_full_header() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let mut project = crate::library::Library::open(temp.path())?.startup()?.project;
+        project.fields.insert("title".into(), "가".repeat(32));
+        for preset in templates::builtin().iter().take(2) {
+            let mut paper = Paper::new();
+            paper.worksheet(&project, preset, 1, 1);
+            let title = paper.fields.iter().find(|hit| hit.field == "title").unwrap();
+            assert!(title.rect[2] > 0.80);
+            assert!(title.rect[3] * 3508. > 60.);
+        }
+        Ok(())
+    }
 
     #[test]
     fn draft_uses_print_tracking_and_fit() -> Result<()> {

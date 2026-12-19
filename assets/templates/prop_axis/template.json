@@ -1,8 +1,8 @@
 {
   "id": "prop_axis",
-  "version": 4,
+  "version": 5,
   "name": "PROP · AXIS",
-  "description": "전체 문항 · 원본 단 구성 참고 · 내용에 맞춰 자동 배치",
+  "description": "서술형 새 페이지 시작 · 마지막 6문항과 서술형은 페이지당 2문항",
   "width": 2480,
   "height": 3508,
   "chrome": "prop_axis",
@@ -35,6 +35,15 @@
       "label": "시험 코드",
       "default": "SS-10",
       "max_length": 16,
+      "editable": true
+    },
+    {
+      "key": "essay_start",
+      "label": "서술형 시작 번호 (0은 자동 감지)",
+      "type": "integer",
+      "default": "0",
+      "min": 0,
+      "max": 999,
       "editable": true
     }
   ],

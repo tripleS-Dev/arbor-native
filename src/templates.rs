@@ -188,6 +188,15 @@ pub fn apply(p: &mut Project, id: &str, preset: Option<Preset>) -> Result<()> {
         );
         fields.insert("chapter_number".into(), "01".into());
     }
+    // Keep AXIS-specific inputs separate from other templates' fields (e.g. series).
+    for key in ["code", "series", "essay_start"] {
+        let saved = format!("prop_axis.{key}");
+        let source = if p.template_id() == "prop_axis" { key } else { &saved };
+        if let Some(value) = p.fields.get(source) {
+            let dest = if id == "prop_axis" { key.to_owned() } else { saved };
+            fields.insert(dest, value.clone());
+        }
+    }
     fields.insert("title".into(), title);
     check_fields(t, &fields)?;
     p.template = Some(Arc::new(t.clone()));

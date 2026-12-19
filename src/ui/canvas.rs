@@ -2,6 +2,28 @@ use super::*;
 use arbor_native::render::layout::{HEIGHT, WIDTH};
 use eframe::egui::epaint::Shadow;
 
+const GAP: f32 = 28.;
+const START: f32 = 29.;
+const PAD: f32 = 32.;
+
+#[derive(Clone, Copy)]
+pub(super) struct CanvasOrigin {
+    offset: Vec2,
+    size: Vec2,
+    left: f32,
+}
+
+impl CanvasOrigin {
+    fn zoom_offset(self, anchor: Vec2, size: Vec2, left: f32) -> Vec2 {
+        let point = self.offset + anchor - vec2(self.left, START);
+        let page = (point.y / (self.size.y + GAP)).floor().max(0.);
+        let local = point.y - page * (self.size.y + GAP);
+        // Only the paper scales. Margins and inter-page gaps stay in screen units.
+        let y = local.clamp(0., self.size.y) * (size.y / self.size.y - 1.) + local;
+        vec2(left + point.x * size.x / self.size.x, START + page * (size.y + GAP) + y) - anchor
+    }
+}
+
 impl Editor {
     pub(super) fn canvas(&mut self, ui: &mut Ui) {
         CentralPanel::default()
@@ -20,14 +42,14 @@ impl Editor {
                 let viewport = ui.available_rect_before_wrap();
                 let w = viewport.width();
                 let h = viewport.height();
-                let pad = 32.;
-                let gap = 28.;
+                let pad = PAD;
+                let gap = GAP;
                 let base = 794.;
                 let wheel = ui.input(|i| i.zoom_delta());
-                if (wheel - 1.).abs() > 0.001
+                let wheel_zoom = (wheel - 1.).abs() > 0.001
                     && self.modal == Dialog::None
-                    && ui.rect_contains_pointer(viewport)
-                {
+                    && ui.rect_contains_pointer(viewport);
+                if wheel_zoom {
                     self.zoom = Zoom::Percent((self.scale * wheel * 100.).round().clamp(35., 180.) as u16);
                 }
                 let max_w = (w - pad * 2.).max(160.);
@@ -42,14 +64,23 @@ impl Editor {
                 let width = (base * self.scale).round();
                 let height = (width * 3508. / 2480.).round();
                 let stride = height + gap;
-                let start = 29.;
+                let start = START;
+                let size = vec2(width, height);
+                let mut left = ((w - width) * 0.5).floor().max(pad);
                 let mut scroll =
                     ScrollArea::both().id_salt(("document", &self.doc.id)).auto_shrink([false, false]);
                 let mut offset = None;
-                if let Some((y, old_stride)) = self.canvas_origin
-                    && (old_stride - stride).abs() > 0.5
+                if let Some(old) = self.canvas_origin
+                    && old.size != size
                 {
-                    offset = Some(((y + h * 0.45) / old_stride * stride - h * 0.45).max(0.));
+                    let anchor = ui
+                        .input(|i| i.pointer.hover_pos())
+                        .filter(|_| wheel_zoom)
+                        .unwrap_or(viewport.center())
+                        - viewport.min;
+                    let target = old.zoom_offset(anchor, size, left);
+                    scroll = scroll.horizontal_scroll_offset(target.x.max(0.));
+                    offset = Some(target.y.max(0.));
                 }
                 if let Some(n) = self.go_to.take() {
                     offset = Some(n as f32 * stride);
@@ -60,7 +91,7 @@ impl Editor {
                 {
                     let top = pg as f32 * stride + start + slot.y as f32 / HEIGHT as f32 * height;
                     let bottom = top + book.heights[i] as f32 / HEIGHT as f32 * height;
-                    let y = self.canvas_origin.map_or(0., |a| a.0);
+                    let y = self.canvas_origin.map_or(0., |a| a.offset.y);
                     if top < y + 18. || bottom > y + h - 20. {
                         offset = Some((top - h * 0.19).max(0.));
                     }
@@ -79,6 +110,7 @@ impl Editor {
                 let mut field_pixels = 0;
                 let result = scroll.show_viewport(ui, |ui, view| {
                     let full_width = ui.available_width().max(width + pad * 2.);
+                    left = ((full_width - width) * 0.5).floor();
                     let full_height = height * book.sheets.len() as f32
                         + gap * book.sheets.len().saturating_sub(1) as f32
                         + 2. * start;
@@ -90,8 +122,7 @@ impl Editor {
                         .min(book.sheets.len().saturating_sub(1));
                     for n in first..last {
                         let page = &book.sheets[n];
-                        let min =
-                            area.min + vec2(((full_width - width) * 0.5).floor(), start + n as f32 * stride);
+                        let min = area.min + vec2(left, start + n as f32 * stride);
                         let paper = Rect::from_min_size(min, vec2(width, height));
                         let shadow = Shadow {
                             offset: [0, 5],
@@ -261,7 +292,7 @@ impl Editor {
                         }
                     }
                 });
-                self.canvas_origin = Some((result.state.clamped_offset().y, stride));
+                self.canvas_origin = Some(CanvasOrigin { offset: result.state.clamped_offset(), size, left });
                 self.page = current;
                 if let Some((n, key, rect, index)) = select_field {
                     self.open_field(n, key);
@@ -298,4 +329,19 @@ impl Editor {
             );
         }
     }
+}
+
+#[test]
+fn wheel_zoom_keeps_page_eight_under_pointer() {
+    let anchor = vec2(620., 250.);
+    let old = CanvasOrigin {
+        offset: vec2(0., START + 7. * (898. + GAP) + 449. - anchor.y),
+        size: vec2(635., 898.),
+        left: 82.,
+    };
+    let new_size = vec2(1429., 2021.);
+    let target = old.zoom_offset(anchor, new_size, PAD);
+    let point = target + anchor;
+    assert!((point.x - PAD - 538. / 635. * new_size.x).abs() < 0.01);
+    assert!((point.y - START - 7. * (2021. + GAP) - 1010.5).abs() < 0.01);
 }

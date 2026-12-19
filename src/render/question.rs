@@ -356,6 +356,19 @@ impl Writer<'_> {
     fn token(&self, c: char) -> Option<&Part> {
         self.parts.get((c as u32).checked_sub(TOKEN)? as usize)
     }
+    fn display_line(&self, line: &str) -> bool {
+        // equations() already classified standalone lines, including punctuation.
+        line.chars().find_map(|c| self.token(c)).is_some_and(|p| p.display)
+    }
+    fn write_math_line(&self, row: &mut String, line: &str) {
+        for c in line.chars() {
+            if let Some(part) = self.token(c) {
+                row.push_str(&part.code);
+            } else {
+                let _ = write!(row, "#text({})", text(&c.to_string()));
+            }
+        }
+    }
     fn check_part(&self, code: String) -> Result<String> {
         if self.isolate {
             self.files.compile(format!(
@@ -656,7 +669,7 @@ impl Writer<'_> {
                 .next()
                 .and_then(|c| self.token(c))
                 .filter(|p| p.graphic && line.chars().count() == 1);
-            let display = line.chars().find_map(|c| self.token(c)).is_some_and(|p| p.display);
+            let display = self.display_line(line);
             if !out.is_empty() && !out.ends_with('\n') {
                 out.push_str(if hard || display || graphic.is_some() { "\n\n" } else { "#linebreak()" });
             }
@@ -672,12 +685,22 @@ impl Writer<'_> {
                 }
             } else if display {
                 let mut row = String::new();
-                for c in line.chars() {
-                    if let Some(part) = self.token(c) {
-                        row.push_str(&part.code);
-                    } else {
-                        let _ = write!(row, "#text({})", text(&c.to_string()));
+                // Give consecutive display equations one shared left edge and
+                // one outer inset. A blank line explicitly starts a new block.
+                let start = i - 1;
+                while i < lines.len() && self.display_line(lines[i]) {
+                    i += 1;
+                }
+                if i == start + 1 {
+                    self.write_math_line(&mut row, line);
+                } else {
+                    row.push_str("#grid(columns: (auto,), align: left, row-gutter: 0.55em,");
+                    for item in &lines[start..i] {
+                        row.push('[');
+                        self.write_math_line(&mut row, item.trim());
+                        row.push_str("],");
                     }
+                    row.push(')');
                 }
                 let (inset, size) = if self.axis {
                     ("y:0.65em", "1.07em")
@@ -765,4 +788,50 @@ pub fn error_frame(slot: &Slot, raw: &str, msg: &str) -> Result<Composed> {
         frame: d.pages().first().context("조판 오류")?.frame.clone(),
         errors: vec![msg.to_owned()],
     })
+}
+
+#[test]
+fn consecutive_display_rows_share_left_edge_in_all_templates() -> Result<()> {
+    use crate::{library::Library, templates};
+    use typst::layout::{FrameItem, Point};
+    fn starts(frame: &Frame, origin: Point, rows: &mut Vec<Point>) {
+        for (pos, item) in frame.items() {
+            let at = origin + *pos;
+            match item {
+                FrameItem::Group(group) => {
+                    starts(&group.frame, at + Point::new(group.transform.tx, group.transform.ty), rows)
+                }
+                FrameItem::Text(t) if t.text.starts_with('9') => rows.push(at),
+                _ => {}
+            }
+        }
+    }
+    let temp = tempfile::tempdir()?;
+    let doc = Library::open(temp.path())?.create("QA", false)?;
+    for id in templates::IDS.into_iter().chain(["classic", "modern", "minimal"]) {
+        let mut p = doc.project.clone();
+        let count = templates::find(id).and_then(templates::count).unwrap_or(1);
+        p.regions = (0..count).map(|n| Region::new(&p.pages[0].id, n, "QA".into())).collect();
+        templates::apply(&mut p, id, templates::builtin().into_iter().find(|d| d.id == id))?;
+        let slot = Slot { index: 0, number: 1, w: 995., h: 2400., ..Default::default() };
+        let source = "QA\n$9+1=10$,\n$$9+2+3+4=18$$\n\\[9=3^2\\]";
+        for (grouped, body) in [(true, source.to_owned()), (false, source.replace('\n', "\n\n"))] {
+            p.regions[0].text = body;
+            let result = question(&p, &doc.assets, &slot)?;
+            assert!(result.errors.is_empty(), "{id}: {:?}", result.errors);
+            let mut rows = Vec::new();
+            starts(&result.frame, Point::zero(), &mut rows);
+            assert_eq!(rows.len(), 3, "{id}: {rows:?}");
+            let dx = (rows[0].x - rows[1].x).to_pt().abs();
+            assert_eq!(dx < 0.05, grouped, "{id}: {rows:?}");
+            if grouped {
+                let em = metrics(&p, &slot)?.0.size;
+                for pair in rows.windows(2) {
+                    assert!((pair[0].x - pair[1].x).to_pt().abs() < 0.05, "{id}: {rows:?}");
+                    assert!((1.0..2.5).contains(&((pair[1].y - pair[0].y).to_pt() / em)), "{id}: {rows:?}");
+                }
+            }
+        }
+    }
+    Ok(())
 }

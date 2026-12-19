@@ -700,7 +700,13 @@ fn full_column_layouts() -> anyhow::Result<()> {
     let doc = lib.startup()?;
     for key in ["classic", "prop_axis", "node_bridge_test", "survival_factum", "survival_just_core_final"] {
         let mut p = doc.project.clone();
-        let n = templates::find(key).and_then(templates::count).unwrap_or(4);
+        // Leave four normal-flow questions before the mandatory AXIS tail.
+        p.settings.manual_order = key == "prop_axis";
+        let n = templates::find(key).and_then(templates::count).unwrap_or(if key == "prop_axis" {
+            10
+        } else {
+            4
+        });
         p.regions = (0..n).map(|i| Region::new(&p.pages[0].id, i, "x".into())).collect();
         templates::apply(&mut p, key, (key == "classic").then(Default::default))?;
         for (flags, expected) in [
@@ -770,7 +776,7 @@ fn full_column_continues_across_originals() -> anyhow::Result<()> {
     p.regions[9].set_full_column(true);
     p.regions[18].set_full_column(true);
     let pages = arrange(&p, &[350.; 21]);
-    assert_eq!(pages.len(), 6);
+    assert_eq!(pages.len(), 8);
     assert_eq!(
         pages.iter().flat_map(|page| &page.slots).map(|s| s.number).collect::<Vec<_>>(),
         (1..=21).collect::<Vec<_>>()
@@ -780,9 +786,63 @@ fn full_column_continues_across_originals() -> anyhow::Result<()> {
         [(11, 0), (12, 0), (13, 1), (14, 1)]
     );
     assert_eq!(
-        pages[5].slots.iter().map(|s| (s.number, s.col)).collect::<Vec<_>>(),
-        [(19, 0), (20, 1), (21, 1)]
+        pages[4..].iter().flat_map(|page| &page.slots).map(|s| (s.number, s.col)).collect::<Vec<_>>(),
+        [(15, 0), (16, 1), (17, 0), (18, 1), (19, 0), (20, 1), (21, 0)]
     );
+    assert_eq!(pages[4].slots.len(), 2);
+    assert_eq!(pages[7].slots[0].x, pages[4].slots[0].x);
+    use arbor_native::render::layout::full_column_default;
+    assert!(!full_column_default(&p, 14));
+    assert!(full_column_default(&p, 15));
+    p.regions[15].set_full_column_override(Some(false));
+    let restored = serde_json::from_slice(&serde_json::to_vec(&p)?)?;
+    let changed = arrange(&restored, &[350.; 21]);
+    assert_eq!(
+        changed[4].slots.iter().map(|s| (s.number, s.col)).collect::<Vec<_>>(),
+        [(15, 0), (16, 0), (17, 1)]
+    );
+    Ok(())
+}
+
+#[test]
+fn axis_essay_breaks_and_tail() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, model::Region, render::layout::arrange, templates};
+    let temp = tempfile::tempdir()?;
+    let lib = Library::open(temp.path())?;
+    let mut doc = lib.startup()?;
+    let p = &mut doc.project;
+    p.settings.manual_order = true;
+    p.regions = (0..14).map(|i| Region::new(&p.pages[0].id, i, "x".into())).collect();
+    templates::apply(p, "prop_axis", None)?;
+    p.regions[11].text = "12. [서술형 1] 풀이를 쓰시오.".into();
+    for (start, counts, first) in
+        [("0", vec![4, 4, 2, 1, 2, 1], 4), ("7", vec![4, 2, 2, 2, 2, 2], 2), ("1", vec![2; 7], 0)]
+    {
+        p.fields.insert("essay_start".into(), start.into());
+        let pages = arrange(p, &[350.; 14]);
+        assert_eq!(pages.iter().map(|s| s.slots.len()).collect::<Vec<_>>(), counts);
+        assert_eq!(pages[first].section, "서술형 문항");
+        if start == "7" {
+            assert!(arbor_native::render::layout::full_column_default(p, 6));
+            for q in &mut p.regions[6..8] {
+                q.set_full_column_override(Some(false));
+            }
+            let changed = arrange(p, &[350.; 14]);
+            assert_eq!(changed[first].section, "서술형 문항");
+            assert_eq!(
+                changed[first].slots.iter().map(|s| (s.number, s.col)).collect::<Vec<_>>(),
+                [(7, 0), (8, 0), (9, 1)]
+            );
+            for q in &mut p.regions[6..8] {
+                q.set_full_column_override(None);
+            }
+        }
+        assert_eq!(pages.iter().filter(|s| !s.section.is_empty()).count(), 1);
+        assert_eq!(
+            pages.iter().flat_map(|s| &s.slots).map(|s| s.index).collect::<Vec<_>>(),
+            (0..14).collect::<Vec<_>>()
+        );
+    }
     Ok(())
 }
 
@@ -867,5 +927,24 @@ fn axis_choices_keep_fraction_labels_on_the_same_line() -> anyhow::Result<()> {
             );
         }
     }
+    Ok(())
+}
+
+#[test]
+fn axis_fields_survive_template_switch() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, templates};
+    let temp = tempfile::tempdir()?;
+    let mut p = Library::open(temp.path())?.startup()?.project;
+    p.regions = vec![arbor_native::model::Region::new(&p.pages[0].id, 0, "x".into())];
+    templates::apply(&mut p, "prop_axis", None)?;
+    p.fields.insert("code".into(), "SS-02".into());
+    p.fields.insert("series".into(), "Series B".into());
+    templates::apply(&mut p, "classic", Some(Default::default()))?;
+    p = serde_json::from_slice(&serde_json::to_vec(&p)?)?;
+    templates::apply(&mut p, "prop_axis", None)?;
+    assert_eq!(p.field("code"), "SS-02");
+    assert_eq!(p.field("series"), "Series B");
+    let pages = arbor_native::render::layout::arrange(&p, &vec![350.; p.regions.len()]);
+    assert!(pages[0].slots[0].y >= 809.);
     Ok(())
 }
