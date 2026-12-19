@@ -207,6 +207,17 @@ pub struct Region {
     pub extra: Extra,
 }
 impl Region {
+    pub fn full_column(&self) -> bool {
+        self.extra.get("arbor_full_column") == Some(&Value::Bool(true))
+    }
+    pub fn set_full_column(&mut self, enabled: bool) {
+        let extra = Arc::make_mut(&mut self.extra);
+        if enabled {
+            extra.insert("arbor_full_column".into(), Value::Bool(true));
+        } else {
+            extra.remove("arbor_full_column");
+        }
+    }
     pub fn has_source(&self) -> bool {
         self.extra.get("ocr").is_some_and(|v| v.is_object())
             || (self.extra.get("editor_created") != Some(&Value::Bool(true))
@@ -315,6 +326,10 @@ impl Project {
         let mut p: Self = serde_json::from_value(v).context("ARBOR 작업 정보가 올바르지 않습니다.")?;
         if let Some(t) = &p.template {
             let native = templates::trusted(t)?;
+            // The first JUST edition only supported the two-column layout.
+            if t["id"] == "just2" && t["version"] == 1 {
+                p.fields.entry("per_page".to_owned()).or_insert_with(|| "2문항".into());
+            }
             if !has_settings {
                 p.settings.style = templates::style(native);
                 p.settings.native_size = true;

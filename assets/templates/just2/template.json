@@ -1,0 +1,51 @@
+{
+  "id": "just2",
+  "version": 3,
+  "display_order": 22,
+  "name": "just2",
+  "description": "JUST 단원 표지 · 풀이 공간이 있는 1문항 또는 좌우 2문항",
+  "width": 2480,
+  "height": 3508,
+  "chrome": "just2",
+  "pagination": "repeat_last_page",
+  "number_placement": "header",
+  "thumbnail": "just2/assets/thumbnail.png",
+  "watermark": {
+    "default_enabled": true,
+    "asset": "node_bridge/assets/watermark.png",
+    "x": 272,
+    "y": 1456,
+    "width": 2038,
+    "height": 623,
+    "opacity": 0.5
+  },
+  "typography": { "question_font_px": 44.17, "number_font_px": 90 },
+  "fields": [
+    { "key": "per_page", "label": "페이지당 문항 수", "type": "select", "options": ["1문항", "2문항"], "default": "1문항", "editable": true },
+    { "key": "title", "label": "표지 제목", "default": "극한, 그 시작과 끝", "max_length": 60, "editable": true },
+    { "key": "subject", "label": "과목", "default": "수학2", "max_length": 20, "editable": true },
+    { "key": "chapter_number", "label": "단원 번호", "default": "01", "type": "integer", "min": 1, "max": 99, "max_length": 2, "editable": true },
+    { "key": "subtitle", "label": "부제", "default": "[부제]", "max_length": 36, "editable": true },
+    { "key": "unit", "label": "단원명", "default": "[단원명]", "max_length": 36, "editable": true }
+  ],
+  "front_matter": [{ "kind": "divider", "section": "표지" }],
+  "pages": [
+    {
+      "kind": "body",
+      "section": "문항",
+      "slots": [
+        { "index": 0, "number": 1, "x": 518, "y": 514, "width": 1737, "height": 2650 }
+      ]
+    }
+  ],
+  "two_up_pages": [
+    {
+      "kind": "body",
+      "section": "문항",
+      "slots": [
+        { "index": 0, "number": 1, "x": 225, "y": 643, "width": 940, "height": 2508 },
+        { "index": 1, "number": 2, "x": 1315, "y": 643, "width": 940, "height": 2508 }
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@ use serde_json::Value;
 use std::sync::{Arc, LazyLock};
 
 static ASSETS: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/assets/templates");
-pub const IDS: [&str; 8] = [
+pub const IDS: [&str; 10] = [
     "node_bridge_test",
     "node_bridge",
     "survival_factum",
@@ -15,6 +15,8 @@ pub const IDS: [&str; 8] = [
     "workbook_justn",
     "arbor_press",
     "anchor",
+    "anchor2",
+    "just2",
 ];
 static CURRENT: LazyLock<Vec<Value>> = LazyLock::new(|| {
     IDS.iter()
@@ -77,7 +79,8 @@ pub fn style(t: &Value) -> Style {
     Style {
         size: question_size(t),
         line: if t["chrome"] == "anchor" { 1.58 } else { 1.8 },
-        color: "#111111".into(),
+        color: if matches!(t["id"].as_str(), Some("anchor2" | "just2")) { "#151B24" } else { "#111111" }
+            .into(),
         ..Style::default()
     }
 }
@@ -107,6 +110,22 @@ pub fn defaults(t: &Value) -> Fields {
         .map(|f| (f["key"].as_str().unwrap().to_owned(), f["default"].as_str().unwrap_or("").to_owned()))
         .collect()
 }
+/// AXIS archives keep the year and exam in a single portable title.
+pub fn axis_title_parts(title: &str) -> (&str, &str) {
+    let title = title.trim();
+    if let Some((year, exam)) = title.split_once("학년도") {
+        let year = year.trim();
+        if year.len() == 4 && year.bytes().all(|b| b.is_ascii_digit()) {
+            return (year, exam.trim());
+        }
+    }
+    ("", title)
+}
+
+pub fn just_two_up(p: &Project) -> bool {
+    p.template_id() == "just2" && p.field("per_page").trim() == "2문항"
+}
+
 pub fn check_fields(t: &Value, values: &Fields) -> Result<()> {
     for f in t["fields"].as_array().unwrap() {
         let key = f["key"].as_str().unwrap();
@@ -151,9 +170,18 @@ pub fn apply(p: &mut Project, id: &str, preset: Option<Preset>) -> Result<()> {
     }
     let title = p.title().to_owned();
     let mut fields = defaults(t);
-    if p.template.as_ref().is_some_and(|old| old["id"] == t["id"]) {
+    if p.template.as_ref().is_some_and(|old| {
+        old["id"] == t["id"] || (old["pagination"] == "anchor_stages" && t["pagination"] == "anchor_stages")
+    }) {
         fields.extend(p.fields.clone());
-    } else if id == "anchor" {
+    } else if (id == "just2" || (p.template_id() == "just2" && t["pagination"] == "anchor_stages"))
+        && let Ok(n @ 1..=99) = p.field("chapter_number").parse::<u8>()
+    {
+        fields.insert("chapter_number".into(), format!("{n:02}"));
+        if (1..=20).contains(&p.field("subject").trim().chars().count()) {
+            fields.insert("subject".into(), p.field("subject").to_owned());
+        }
+    } else if t["pagination"] == "anchor_stages" {
         fields.insert(
             "subject".into(),
             if p.settings.subject.trim().is_empty() { "수학".into() } else { p.settings.subject.clone() },

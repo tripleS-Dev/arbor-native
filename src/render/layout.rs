@@ -2,7 +2,7 @@
 use crate::model::{Fields, Preset, Project};
 use regex::Regex;
 use serde_json::Value;
-use std::{collections::HashMap, sync::LazyLock};
+use std::sync::LazyLock;
 pub const WIDTH: f64 = 2480.;
 pub const HEIGHT: f64 = 3508.;
 pub const PW: f64 = 210. * 72. / 25.4;
@@ -78,15 +78,26 @@ fn order(p: &Project) -> Vec<usize> {
     }
     v
 }
+pub fn supports_full_column(p: &Project) -> bool {
+    if let Some(d) = &p.settings.preset {
+        return d.columns == 2 && d.rows == 2;
+    }
+    matches!(
+        p.template_id(),
+        "node_bridge_test" | "prop_axis" | "survival_factum" | "survival_just_core_final"
+    )
+}
+
 pub fn arrange(p: &Project, heights: &[f64]) -> Vec<Sheet> {
     let order = order(p);
     if let Some(d) = p.settings.preset.as_ref() {
-        return worksheet(d, &order, heights);
+        return worksheet(p, d, &order, heights);
     }
     let Some(t) = p.native() else {
         return vec![Sheet::default()];
     };
-    let patterns = t["pages"].as_array().unwrap();
+    let patterns =
+        if crate::templates::just_two_up(p) { &t["two_up_pages"] } else { &t["pages"] }.as_array().unwrap();
     if p.regions.is_empty() {
         return vec![Sheet::from(&patterns[0])];
     }
@@ -124,6 +135,9 @@ pub fn arrange(p: &Project, heights: &[f64]) -> Vec<Sheet> {
                 }
                 pages.push(page);
             }
+            if supports_full_column(p) && p.regions.iter().any(|q| q.full_column()) {
+                pages = exam_columns(p, pages);
+            }
             // Preserve visibility of extra regions from incomplete legacy editing sessions.
             let placed = pages.iter().map(|pg| pg.slots.len()).sum::<usize>();
             if placed < order.len() {
@@ -147,7 +161,60 @@ pub fn arrange(p: &Project, heights: &[f64]) -> Vec<Sheet> {
         }
     }
 }
-fn worksheet(d: &Preset, order: &[usize], heights: &[f64]) -> Vec<Sheet> {
+// Keep printed section headings with their original questions. Carry displaced
+// questions forward only as far as the next cover or question-type heading.
+fn exam_columns(p: &Project, pages: Vec<Sheet>) -> Vec<Sheet> {
+    use std::collections::VecDeque;
+    let mut result = vec![];
+    let mut pending = VecDeque::new();
+    let top = pages.iter().flat_map(|s| &s.slots).map(|s| s.y).fold(HEIGHT, f64::min);
+    for (i, original) in pages.iter().enumerate() {
+        pending.extend(original.slots.iter().map(|s| (s.index, s.number)));
+        let boundary = pages
+            .get(i + 1)
+            .is_none_or(|next| next.kind == "cover" || next.pattern.is_some_and(|v| v["labels"].is_array()));
+        // In a partially edited exam, vacant slots still contribute their
+        // height and can receive questions displaced from the previous page.
+        let pattern = original.pattern.expect("fixed exam page");
+        let mut page = Sheet::from(pattern);
+        let mut bounds: Vec<_> =
+            pattern["slots"].as_array().unwrap().iter().map(|v| Slot::from(v, 0, 0)).collect();
+        loop {
+            for column in bounds.chunk_by(|a, b| a.col == b.col) {
+                for (row, slot) in column.iter().enumerate() {
+                    let Some(&(index, number)) = pending.front() else { break };
+                    let full = p.regions[index].full_column();
+                    if full && row > 0 {
+                        break;
+                    }
+                    pending.pop_front();
+                    let mut placed = Slot { index, number, ..slot.clone() };
+                    if full || pending.front().is_some_and(|&(j, _)| p.regions[j].full_column()) {
+                        let last = column.last().unwrap();
+                        placed.h = last.y + last.h - placed.y;
+                    }
+                    page.slots.push(placed);
+                    if full {
+                        break;
+                    }
+                }
+            }
+            result.push(page);
+            if !boundary || pending.is_empty() {
+                break;
+            }
+            // Plain continuation page without the preceding title or labels.
+            page = Sheet { kind: "content".into(), section: original.section.clone(), ..Default::default() };
+            for column in bounds.chunk_by_mut(|a, b| a.col == b.col) {
+                column[0].h += column[0].y - top;
+                column[0].y = top;
+            }
+        }
+    }
+    result
+}
+
+fn worksheet(p: &Project, d: &Preset, order: &[usize], heights: &[f64]) -> Vec<Sheet> {
     let margin = (d.margin as f64 * WIDTH / 210.).round();
     let (gap, top, bottom, spacing) = (144., 580., HEIGHT - 256., 58.);
     let width = (WIDTH - 2. * margin - gap * (d.columns - 1) as f64) / d.columns as f64;
@@ -161,6 +228,10 @@ fn worksheet(d: &Preset, order: &[usize], heights: &[f64]) -> Vec<Sheet> {
             let mut used = 0.;
             while stack.len() < d.rows && next < order.len() {
                 let index = order[next];
+                let full = supports_full_column(p) && p.regions[index].full_column();
+                if full && !stack.is_empty() {
+                    break;
+                }
                 let min = heights.get(index).copied().unwrap_or(0.).ceil() + 8.;
                 if !stack.is_empty() && used + min > available {
                     break;
@@ -168,6 +239,9 @@ fn worksheet(d: &Preset, order: &[usize], heights: &[f64]) -> Vec<Sheet> {
                 stack.push((index, next + 1, min));
                 used += min + spacing;
                 next += 1;
+                if full {
+                    break;
+                }
             }
             let mut y = top;
             for (row, &(index, number, min)) in stack.iter().enumerate() {
@@ -257,107 +331,61 @@ fn anchor(p: &Project, patterns: &'static [Value], order: &[usize]) -> Vec<Sheet
 fn source_pages(p: &Project, t: &'static Value, order: &[usize], heights: &[f64]) -> Vec<Sheet> {
     let pats = t["pages"].as_array().unwrap();
     let gap = num(&t["source_layout"], "row_gap_px");
-    let mut groups: HashMap<&str, Vec<usize>> = HashMap::new();
-    for (idx, q) in p.regions.iter().enumerate() {
-        groups.entry(&q.page_id).or_default().push(idx);
-    }
-    let mut rank = vec![0; order.len()];
-    for (i, &index) in order.iter().enumerate() {
-        rank[index] = i;
-    }
-    let mut sources: Vec<_> = p.pages.iter().filter_map(|pg| groups.get(pg.id.as_str())).collect();
-    let sorted = p.options.sort_by_number == Some(true);
-    if sorted {
-        sources.sort_by_key(|g| g.iter().map(|&i| rank[i]).min());
-    }
-    let mut pages = vec![];
-    let mut next = 0;
-    let height = |i: usize| heights.get(i).copied().unwrap_or(0.).ceil() + 4.;
-    for (source_index, entries) in sources.iter().enumerate() {
-        let pat = &pats[source_index.min(pats.len() - 1)];
-        let columns = pat["slots"].as_array().unwrap();
-        let top = columns.iter().map(|s| num(s, "y")).fold(0., f64::max);
-        let bottom = columns.iter().map(|s| num(s, "y") + num(s, "height")).fold(HEIGHT, f64::min);
-        let origin = entries.iter().map(|&i| p.regions[i].xyxy[1]).fold(top, f64::min);
-        let mut pending = vec![];
-        for &index in entries.iter() {
-            let [x, y, right, _] = p.regions[index].xyxy;
-            let col = usize::from((x + right) >= WIDTH);
-            let mut s = Slot::from(&columns[col], index, rank[index] + 1);
-            s.col = col;
-            s.y = top + (y - origin) * (bottom - top) / (HEIGHT - origin);
-            pending.push(s);
-        }
-        pending.sort_by(|a, b| {
-            a.col.cmp(&b.col).then_with(|| if sorted { a.number.cmp(&b.number) } else { a.y.total_cmp(&b.y) })
+    // The original pages determine reading order, never output page breaks.
+    let mut items: Vec<_> = order.iter().copied().enumerate().collect();
+    if p.options.sort_by_number != Some(true) && !p.settings.manual_order {
+        let sources: std::collections::HashMap<_, _> =
+            p.pages.iter().enumerate().map(|(i, pg)| (&pg.id, i)).collect();
+        items.sort_by(|&(_, i), &(_, j)| {
+            let a = &p.regions[i];
+            let b = &p.regions[j];
+            let col = |r: &crate::model::Region| r.xyxy[0] + r.xyxy[2] >= WIDTH;
+            sources
+                .get(&a.page_id)
+                .cmp(&sources.get(&b.page_id))
+                .then_with(|| col(a).cmp(&col(b)))
+                .then_with(|| a.xyxy[1].total_cmp(&b.xyxy[1]))
         });
-        if sorted || p.settings.manual_order {
-            for slot in &mut pending {
-                slot.index = order[next];
-                slot.number = next + 1;
-                next += 1;
+    }
+    let need = |i: usize| heights.get(i).copied().unwrap_or(0.).ceil() + 4.;
+    let mut pages = vec![];
+    let mut pos = 0;
+    let mut carry_full = false;
+    while pos < order.len() {
+        let pattern = &pats[pages.len().min(pats.len() - 1)];
+        let mut page = Sheet::from(pattern);
+        for (col, bounds) in pattern["slots"].as_array().unwrap().iter().enumerate() {
+            let Some(&(number, index)) = items.get(pos) else { break };
+            let mut top = Slot::from(bounds, index, number + 1);
+            let bottom = top.y + top.h;
+            let anchor = pattern["row_anchors"][col][1].as_f64();
+            let full = carry_full
+                || p.regions[index].full_column()
+                || anchor.is_some_and(|y| top.y + need(index) + gap > y);
+            carry_full = false;
+            pos += 1;
+            if !full
+                && let Some(&(next_number, next)) = items.get(pos)
+                && !p.regions[next].full_column()
+            {
+                let y = anchor.unwrap_or_else(|| {
+                    (top.y + need(index) + gap).max((top.y + top.h / 2.).min(bottom - need(next)))
+                });
+                if y + need(next) <= bottom {
+                    top.h = y - top.y - gap;
+                    page.slots.push(top);
+                    let mut lower = Slot::from(bounds, next, next_number + 1);
+                    lower.y = y;
+                    lower.h = bottom - y;
+                    page.slots.push(lower);
+                    pos += 1;
+                    continue;
+                }
+                carry_full = anchor.is_some();
             }
+            page.slots.push(top);
         }
-        let mut continuation = false;
-        while !pending.is_empty() {
-            let pattern = &pats[pages.len().min(pats.len() - 1)];
-            let mut page = Sheet::from(pattern);
-            for col in 0..2 {
-                let bounds = &pattern["slots"][col];
-                let start = num(bounds, "y");
-                let capacity = num(bounds, "height");
-                let end = start + capacity;
-                let mut selected = vec![];
-                let mut used = 0.;
-                let mut rest_left = false;
-                for s in pending.iter().filter(|s| s.col == col) {
-                    let need = height(s.index) + if selected.is_empty() { 0. } else { gap };
-                    if used + need > capacity && !selected.is_empty() {
-                        rest_left = true;
-                        break;
-                    }
-                    selected.push(s.clone());
-                    used += need;
-                }
-                let mut cursor = start;
-                let len = selected.len();
-                let mut remaining = used;
-                let anchors = pattern["row_anchors"][col].as_array();
-                for (row, mut s) in selected.into_iter().enumerate() {
-                    let preferred = if let Some(a) = anchors
-                        && len <= a.len()
-                    {
-                        a[row].as_f64().unwrap_or(start)
-                    } else if continuation || anchors.is_some() {
-                        start + capacity * row as f64 / len as f64
-                    } else if row == 0 {
-                        start
-                    } else {
-                        s.y
-                    };
-                    s.y = cursor.max(preferred.min(end - remaining));
-                    s.x = num(bounds, "x");
-                    s.w = num(bounds, "width");
-                    s.h = (end - s.y).max(1.);
-                    cursor = s.y + height(s.index) + gap;
-                    remaining -= height(s.index) + gap;
-                    if let Some(prev) = page.slots.last_mut()
-                        && prev.col == col
-                    {
-                        prev.h = (s.y - prev.y - gap).max(1.);
-                    }
-                    page.slots.push(s);
-                }
-                if rest_left {
-                    break;
-                }
-            }
-            let placed = page.slots.len();
-            debug_assert!(placed > 0);
-            pending.drain(..placed);
-            pages.push(page);
-            continuation = true;
-        }
+        pages.push(page);
     }
     pages
 }

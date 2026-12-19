@@ -1,5 +1,5 @@
 use super::{
-    layout::{Slot, X, Y},
+    layout::{Slot, WIDTH, X, Y},
     math,
     world::{Files, font, text},
 };
@@ -27,12 +27,44 @@ pub const FIT: &str = r#"
   let inset = calc.min(area.width * 0.2, spare)
   block(width: 100%, inset: (right: inset), align(center, fitted(area.width - 0.48pt, body)))
 })
-#let answer-grid(limit, gap, ..values) = context {
-  let items = values.pos()
-  let widest = calc.max(..items.map(it => measure(it, width: 3000pt).width))
-  let count = (5, 3, 2, 1).find(n => widest <= (limit - gap * (n - 1)) / n + 0.24pt or n == 1)
-  grid(columns: (1fr,) * count, column-gutter: gap, row-gutter: 0.6em, ..items)
-}
+#let answer-grid(gap, row-gap: 0.6em, compact: none, ..values) = layout(area => {
+  // Measure each label and answer together, at the final font size.
+  let entries = values.pos()
+  let items = entries.map(it => it.at(0) + it.at(1))
+  let natural = items.map(it => measure(it, width: 3000pt))
+  let widest = calc.max(..natural.map(size => size.width))
+  // Match the web grid's allowance for radicals and italic overhang.
+  let reserve = 0.15 * text.size
+  let limit = area.width
+  let target = if compact == none { limit } else {
+    calc.min(limit, calc.max(compact, 5 * (widest + reserve) + 4 * gap))
+  }
+  // A fraction can wrap away from its label even when the natural width
+  // rounds to the track width. Verify the constrained layout as well.
+  let count = (5, 3, 2, 1).find(n => {
+    let track = (target - gap * (n - 1)) / n
+    n == 1 or (widest + reserve <= track and items.enumerate().all(pair =>
+      measure(pair.at(1), width: track).height <= natural.at(pair.at(0)).height + 0.01pt))
+  })
+  if count == 1 {
+    items = entries.map(it => {
+      let indent = measure(it.at(0)).width
+      let room = calc.max(1pt, limit - indent - 0.48pt)
+      // A single formula or figure fits beside its label. Long prose wraps
+      // at the start of the answer text, leaving the label in the margin.
+      set par(hanging-indent: indent)
+      it.at(0) + if it.at(2) { fitted(room, it.at(1)) } else { it.at(1) }
+    })
+  }
+  // Inline boxes share the baseline of the row, including a mix of tall
+  // fractions and short answers. The last row uses the same column starts.
+  let track = (target - gap * (count - 1)) / count
+  let rows = items.chunks(count).map(row => {
+    let cells = row.map(it => box(width: track, it))
+    block(width: target, align(left, cells.join(h(gap))))
+  })
+  stack(dir: ttb, spacing: row-gap, ..rows)
+})
 "#;
 #[derive(Clone)]
 pub struct Composed {
@@ -49,6 +81,8 @@ struct Writer<'a> {
     parts: Vec<Part>,
     isolate: bool,
     worksheet: bool,
+    centered_math: bool,
+    axis: bool,
     italic: bool,
 }
 struct Part {
@@ -61,6 +95,7 @@ struct Part {
 mod legacy;
 pub(crate) use legacy::restore_math_lines;
 const TOKEN: u32 = 0xF0000;
+static CHOICE_BREAK: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"(?i)\s*(?:\n|<br\s*/?>)\s*").unwrap());
 static PREFIX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(?:#{1,6}\s+)?(?:\*\*)?(?:문항\s*)?\d{1,3}(?:[.)．]|번\s+)(?:\*\*)?[ \t]*").unwrap()
 });
@@ -105,6 +140,10 @@ fn header(mut raw: &str, hide: bool) -> &str {
     raw
 }
 
+fn axis_number_size() -> f64 {
+    crate::templates::find("prop_axis").unwrap()["typography"]["number_font_px"].as_f64().unwrap() * Y
+}
+
 fn metrics(p: &Project, slot: &Slot) -> Result<(Style, bool, f64)> {
     let r = &p.regions[slot.index];
     let mut style = p.settings.style.with(&r.info.style)?;
@@ -116,7 +155,13 @@ fn metrics(p: &Project, slot: &Slot) -> Result<(Style, bool, f64)> {
         style.size = crate::templates::question_size(t);
     }
     let number_in_body = native.is_some_and(|t| t["number_placement"] != "header");
-    let indent = if number_in_body { style.size * if slot.number > 9 { 1.95 } else { 1.42 } } else { 0. };
+    let indent = if p.template_id() == "prop_axis" {
+        super::world::number_width(slot.number) * axis_number_size() + 15. * X
+    } else if number_in_body {
+        style.size * if slot.number > 9 { 1.95 } else { 1.42 }
+    } else {
+        0.
+    };
     Ok((style, number_in_body, indent))
 }
 
@@ -132,7 +177,12 @@ pub fn question(p: &Project, assets: &Assets, slot: &Slot) -> Result<Composed> {
 fn compose(p: &Project, assets: &Assets, slot: &Slot, isolate: bool) -> Result<Composed> {
     let r = &p.regions[slot.index];
     let (style, number_in_body, indent) = metrics(p, slot)?;
-    let width = slot.w * X;
+    let axis = p.template_id() == "prop_axis";
+    // Web slots have a 5px border, 4px horizontal padding and 8px vertical
+    // padding. Typst omits the outer half-leading of the first/last lines.
+    let inset = if axis { 9. * X } else { 0. };
+    let vertical = if axis { 13. * Y + 0.3 * axis_number_size() } else { 0. };
+    let width = slot.w * X - 2. * inset;
     let mut ctx = Writer {
         files: Files::default(),
         assets,
@@ -143,6 +193,8 @@ fn compose(p: &Project, assets: &Assets, slot: &Slot, isolate: bool) -> Result<C
         parts: vec![],
         isolate,
         worksheet: p.settings.preset.is_some(),
+        axis,
+        centered_math: matches!(p.template_id(), "anchor2" | "just2"),
         italic: style.italic,
     };
     if !r.text.trim().is_empty()
@@ -151,6 +203,21 @@ fn compose(p: &Project, assets: &Assets, slot: &Slot, isolate: bool) -> Result<C
         ctx.issues.push("조건 박스의 문장 범위를 확인하거나 제외하세요.".into());
     }
     let mut src = format!("#set page(width: {width:.4}pt, height: auto, margin: 0pt)\n{FIT}\n");
+    if ctx.centered_math {
+        src.push_str(
+            "#let math-row(body) = layout(area => align(center, fitted(area.width - 0.48pt, body)))\n",
+        );
+    }
+    // Green and Red share ANCHOR's full-width equal tracks in FIT. A lone
+    // Blue question on an odd last page still occupies a narrow column.
+    let compact_answers = match p.template_id() {
+        "just2" => Some(357),
+        "anchor2" if slot.w <= WIDTH / 2. => Some(268),
+        _ => None,
+    };
+    if let Some(answer_width) = compact_answers {
+        writeln!(src, "#let answer-grid = answer-grid.with(compact: {answer_width}pt)")?;
+    }
     let face = font(&style.font);
     writeln!(
         src,
@@ -193,7 +260,15 @@ fn compose(p: &Project, assets: &Assets, slot: &Slot, isolate: bool) -> Result<C
         }
         src.push_str(")]\n");
     }
-    if number_in_body {
+    if axis {
+        writeln!(
+            src,
+            "#grid(columns: ({indent:.4}pt,1fr), [#text(font: {},size: {:.4}pt, weight: 400, top-edge: 0.795em, \"{}.\")], [",
+            text(font("serif")),
+            axis_number_size(),
+            slot.number
+        )?;
+    } else if number_in_body {
         write!(
             src,
             "#grid(columns: ({indent:.4}pt,1fr), [#text(size: {:.3}pt, weight: 700, \"{}.\")], [",
@@ -204,7 +279,8 @@ fn compose(p: &Project, assets: &Assets, slot: &Slot, isolate: bool) -> Result<C
     let rendered = if is_source {
         let img = assets.source(p, r)?;
         let w = ctx.width.min(
-            (slot.h * Y - if p.settings.preset.is_some() { 34. } else { 3. }).max(30.) * img.width() as f64
+            (slot.h * Y - 2. * vertical - if p.settings.preset.is_some() { 34. } else { 3. }).max(30.)
+                * img.width() as f64
                 / img.height() as f64,
         );
         let name = ctx.files.add("png", Bytes::new(media::png(&img)?));
@@ -228,7 +304,14 @@ fn compose(p: &Project, assets: &Assets, slot: &Slot, isolate: bool) -> Result<C
     }
     let doc = ctx.files.compile(src)?;
     ensure!(doc.pages().len() == 1, "문항을 한 영역에 배치할 수 없습니다.");
-    Ok(Composed { frame: doc.pages()[0].frame.clone(), errors: ctx.issues })
+    let mut frame = doc.pages()[0].frame.clone();
+    if axis {
+        use typst::layout::{Abs, Point};
+        frame.translate(Point::new(Abs::pt(inset), Abs::pt(vertical)));
+        frame.size_mut().x += Abs::pt(2. * inset);
+        frame.size_mut().y += Abs::pt(2. * vertical);
+    }
+    Ok(Composed { frame, errors: ctx.issues })
 }
 fn styled(style: &Style, body: &str) -> String {
     let mut v = body.to_owned();
@@ -465,7 +548,7 @@ impl Writer<'_> {
         let mut tail = None;
         let mut marks = vec![];
         for (i, c) in raw.char_indices() {
-            if "①②③④⑤".contains(c) && (i == 0 || raw[..i].ends_with(char::is_whitespace)) {
+            if "①②③④⑤".contains(c) {
                 marks.push((i, c));
             }
         }
@@ -474,13 +557,19 @@ impl Writer<'_> {
                 let mut items: Vec<_> = (0..5)
                     .map(|i| raw[window[i].0 + 3..window.get(i + 1).map(|m| m.0).unwrap_or(raw.len())].trim())
                     .collect();
-                if let Some((last, rest)) = items[4].split_once('\n')
-                    && rest.trim().chars().next().and_then(|c| self.token(c)).is_some_and(|p| p.graphic)
-                {
-                    items[4] = last;
-                    tail = Some(rest.trim());
+                let last = items[4];
+                let figure = last.char_indices().find(|&(pos, c)| {
+                    self.token(c).is_some_and(|part| part.graphic)
+                        && last[..pos].trim_end_matches([' ', '\t']).ends_with('\n')
+                });
+                if let Some((pos, _)) = figure {
+                    items[4] = items[4][..pos].trim_end();
                 }
-                if items.iter().all(|item| !item.is_empty()) {
+                // TeX and graphics are already protected tokens. OCR wrapping
+                // inside an option must not become a forced line break.
+                let items: Vec<_> = items.iter().map(|item| CHOICE_BREAK.replace_all(item, " ")).collect();
+                if items.iter().all(|item| !item.trim().is_empty()) {
+                    tail = figure.map(|(pos, _)| &last[pos..]);
                     answers = Some(items);
                     body = raw[..window[0].0].trim_end();
                     break;
@@ -590,8 +679,19 @@ impl Writer<'_> {
                         let _ = write!(row, "#text({})", text(&c.to_string()));
                     }
                 }
-                let (inset, size) =
-                    if self.worksheet { ("top:1.17em,bottom:1.25em", "1.18em") } else { ("y:0.65em", "1em") };
+                let (inset, size) = if self.axis {
+                    ("y:0.65em", "1.07em")
+                } else if self.centered_math {
+                    if self.width > 350. {
+                        ("top:2.18em,bottom:1.93em", "1.21em")
+                    } else {
+                        ("top:1.53em,bottom:1.65em", "1.21em")
+                    }
+                } else if self.worksheet {
+                    ("top:1.17em,bottom:1.25em", "1.18em")
+                } else {
+                    ("y:0.65em", "1em")
+                };
                 let _ = write!(
                     out,
                     "#block(width: 100%, inset: ({inset}))[#math-row[#text(size: {size})[{row}]]]\n\n"
@@ -606,21 +706,35 @@ impl Writer<'_> {
         if let Some(items) = answers {
             // Measure each shaped answer, including its label and formula.
             // A character-count estimate is unreliable for Korean and TeX.
-            let (gap, pad, spacing) = if self.worksheet { (0.36, 0.32, 1.2) } else { (0.65, 0.25, 1.8) };
+            let (gap, pad, spacing) = if self.axis {
+                (0.65, 0.25, 2.6)
+            } else if self.centered_math {
+                (0.65, 0.24, if self.width > 350. { 2.9 } else { 2.63 })
+            } else if self.worksheet {
+                (0.36, 0.32, 1.2)
+            } else {
+                (0.65, 0.25, 1.8)
+            };
             let _ = write!(
                 out,
-                "\n\n#block(above: {spacing}em,width: 100%)[#answer-grid({:.4}pt,{:.4}pt,",
-                self.width,
+                "\n\n#block(above: {spacing}em,width: 100%)[#answer-grid({:.4}pt,",
                 gap * self.size
             );
+            if self.axis {
+                // CSS adds half-leading above and below each choice row.
+                out.push_str("row-gap: 1.4em,");
+            }
             for (mark, item) in "①②③④⑤".chars().zip(items) {
+                let item = item.trim();
+                let atomic =
+                    item.chars().count() == 1 && item.chars().next().and_then(|c| self.token(c)).is_some();
                 let code = self.inline(item);
-                let label = if self.worksheet {
+                let label = if self.worksheet || self.centered_math {
                     format!("#text(font: {}, size: 0.97em, \"{mark}\")", text(font("sans")))
                 } else {
                     format!("#text(\"{mark}\")")
                 };
-                let _ = write!(out, "[{label}#h({pad}em){code}],");
+                let _ = write!(out, "([{label}#h({pad}em)], [{code}], {atomic}),");
             }
             out.push_str(")]");
         }

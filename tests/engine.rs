@@ -228,7 +228,7 @@ fn all_templates_lay_out_and_print() -> anyhow::Result<()> {
             }
         }
         templates::apply(&mut p, &key, preset)?;
-        if key == "anchor" {
+        if matches!(key.as_str(), "anchor" | "anchor2") {
             p.options.anchor_sections = Some(
                 [("green".into(), p.regions[4].id.clone()), ("red".into(), p.regions[8].id.clone())].into(),
             );
@@ -455,5 +455,417 @@ fn saved_math_lines_drive_preview_and_pdf() -> anyhow::Result<()> {
     assert!(heights[3] > heights[0]);
     assert_eq!(heights[3], heights[4]);
     assert!(heights[5] < heights[3] * 1.2);
+    Ok(())
+}
+
+#[test]
+fn just2_and_anchor2_watermark_only_on_body_pages() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, model::Region, render::Engine, templates};
+    let dir = tempfile::tempdir()?;
+    let doc = Library::open(dir.path())?.create("Watermark", false)?;
+    let mut p = doc.project;
+    p.regions = vec![Region::new(&p.pages[0].id, 0, "1 + 2".into())];
+    let mut engine = Engine::default();
+    for id in ["just2", "anchor2"] {
+        templates::apply(&mut p, id, None)?;
+        let default = engine.compose(&p, &doc.assets)?;
+        p.options.watermark = Some(false);
+        let off = engine.compose(&p, &doc.assets)?;
+        for (i, sheet) in default.sheets.iter().enumerate() {
+            let a = default.raster(i, 352)?;
+            let b = off.raster(i, 352)?;
+            assert_eq!(a == b, sheet.kind.starts_with("divider"), "{id} page {i}");
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn just2_legacy_layout_and_chapter_fields_survive_template_changes() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, model::Project, render::layout::arrange, templates};
+    let dir = tempfile::tempdir()?;
+    let lib = Library::open(dir.path())?;
+    let mut p = lib.startup()?.project.clone();
+    templates::apply(&mut p, "just2", None)?;
+    p.fields.remove("per_page");
+    p.fields.insert("chapter_number".into(), "07".into());
+    p.fields.insert("subject".into(), "미적분".into());
+    let mut json = serde_json::to_value(&p)?;
+    json["events"] = serde_json::json!([]);
+    json["template"] = serde_json::from_slice(templates::asset("just2/versions/1.json").unwrap())?;
+    let (mut restored, _) = Project::read(json)?;
+    assert_eq!(restored.field("per_page"), "2문항");
+    restored.fields.insert("per_page".into(), " 2문항 ".into());
+    restored.validate()?;
+    assert_eq!(arrange(&restored, &[])[1].slots.len(), 2);
+    for id in ["anchor2", "just2", "anchor"] {
+        templates::apply(&mut restored, id, None)?;
+        assert_eq!(restored.field("chapter_number"), "07");
+        assert_eq!(restored.field("subject"), "미적분");
+    }
+    Ok(())
+}
+
+#[test]
+fn just2_cover_fields_and_odd_last_page() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, model::Region, render::Engine, templates};
+    let dir = tempfile::tempdir()?;
+    let lib = Library::open(dir.path())?;
+    let doc = lib.create("극한, 그 시작과 끝", false)?;
+    let mut p = doc.project;
+    p.regions = (0..3).map(|i| Region::new(&p.pages[0].id, i, "값을 구하시오.".into())).collect();
+    templates::apply(&mut p, "just2", None)?;
+    assert_eq!(p.field("subject"), "수학2");
+    assert_eq!(p.field("chapter_number"), "01");
+    assert_eq!(p.field("per_page"), "1문항");
+    assert_eq!(p.settings.style.font, "serif");
+    let mut engine = Engine::default();
+    let single = engine.compose(&p, &doc.assets)?;
+    single.check(&p)?;
+    assert_eq!(single.sheets.len(), 4);
+    for (i, sheet) in single.sheets.iter().enumerate().skip(1) {
+        assert_eq!(sheet.body, i);
+        assert_eq!(sheet.slots.len(), 1);
+        assert_eq!(sheet.slots[0].number, i);
+        assert!(sheet.slots[0].w > 1500.);
+    }
+    let short = single.raster(1, 705)?;
+    p.regions[0].set_text(vec!["충분한 풀이 공간을 확보합니다."; 21].join("\n"));
+    let long = engine.compose(&p, &doc.assets)?;
+    long.check(&p)?;
+    let band = |image: &image::RgbaImage| image::imageops::crop_imm(image, 62, 397, 68, 16).to_image();
+    assert_ne!(band(&short), band(&long.raster(1, 705)?));
+    p.regions[0].set_text("값을 구하시오.".into());
+    p.fields.insert("per_page".into(), "2문항".into());
+    let book = engine.compose(&p, &doc.assets)?;
+    book.check(&p)?;
+    let shape: Vec<_> = book.sheets.iter().map(|s| (s.kind.as_str(), s.body, s.slots.len())).collect();
+    assert_eq!(shape, [("divider", 0, 0), ("body", 1, 2), ("body", 2, 1)]);
+    let positions: Vec<_> =
+        book.sheets.iter().flat_map(|s| s.slots.iter().map(|q| (q.number, q.col))).collect();
+    assert_eq!(positions, [(1, 0), (2, 1), (3, 0)]);
+    assert_eq!(book.sheets[2].slots[0].w, book.sheets[1].slots[0].w);
+    p.fields.insert("per_page".into(), "1문항".into());
+    assert_eq!(engine.compose(&p, &doc.assets)?.raster(1, 705)?, short);
+    for (key, value) in
+        [("subject", "미적분"), ("chapter_number", "7"), ("unit", "미분법"), ("subtitle", "심화 연습")]
+    {
+        p.fields.insert(key.into(), value.into());
+    }
+    p.set_title("함수의 극한과 연속");
+    let revised = engine.compose(&p, &doc.assets)?;
+    revised.check(&p)?;
+    for (i, hits) in revised.fields.iter().enumerate() {
+        let has = |key: &str, val: &str| hits.iter().any(|h| h.field == key && h.displayed == val);
+        assert!(has("chapter_number", "07") && has("subject", "미적분"));
+        if i == 0 {
+            assert!(has("title", p.title()));
+        } else {
+            assert!(has("subtitle", "심화 연습") && has("unit", "미분법"));
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn anchor_single_column_choices_use_equal_tracks() -> anyhow::Result<()> {
+    use arbor_native::{
+        library::Library,
+        model::Region,
+        render::{Engine, layout::X},
+        templates,
+    };
+    use typst::layout::{Frame, FrameItem};
+
+    fn marks(frame: &Frame, left: f64, out: &mut Vec<f64>) {
+        for (pos, item) in frame.items() {
+            let x = left + pos.x.to_pt();
+            match item {
+                FrameItem::Group(g) => marks(&g.frame, x + g.transform.tx.to_pt(), out),
+                FrameItem::Text(t) if t.text.starts_with(['①', '②', '③', '④', '⑤']) => out.push(x),
+                _ => {}
+            }
+        }
+    }
+    let dir = tempfile::tempdir()?;
+    let lib = Library::open(dir.path())?;
+    let doc = lib.create("선택지 간격", false)?;
+    let mut p = doc.project;
+    let choices = [
+        "① 1 ② 2 ③ 3 ④ 4 ⑤ 5",
+        r"① $\frac14$ ② $\frac12$ ③ $\frac34$ ④ $1$ ⑤ $\frac54$",
+        r"① $-3-2\sqrt2$ ② $-2-2\sqrt2$ ③ $-3-\sqrt2$ ④ $-2-\sqrt2$ ⑤ $-1-\sqrt2$",
+        "① ㄱ ② ㄴ ③ ㄱ, ㄷ ④ ㄴ, ㄷ ⑤ ㄱ, ㄴ, ㄷ",
+    ];
+    p.regions = (0..1 + 2 * choices.len())
+        .map(|i| {
+            Region::new(
+                &p.pages[0].id,
+                i,
+                format!("값을 구하시오.\n{}", choices[i.saturating_sub(1) % choices.len()]),
+            )
+        })
+        .collect();
+    p.options.anchor_sections = Some(
+        [("green".into(), p.regions[1].id.clone()), ("red".into(), p.regions[1 + choices.len()].id.clone())]
+            .into(),
+    );
+    let mut engine = Engine::default();
+    for id in ["anchor", "anchor2"] {
+        templates::apply(&mut p, id, None)?;
+        let book = engine.compose(&p, &doc.assets)?;
+        book.check(&p)?;
+        for (idx, page) in
+            book.sheets.iter().enumerate().filter(|(_, s)| matches!(s.kind.as_str(), "green" | "red"))
+        {
+            let slot = &page.slots[0];
+            let mut xs = vec![];
+            marks(&book.doc.pages()[idx].frame, 0., &mut xs);
+            assert_eq!(xs.len(), 5);
+            let pitch = (slot.w * X + 0.65 * p.settings.style.size) / 5.;
+            for (i, x) in xs.iter().enumerate() {
+                let expected = slot.x * X + i as f64 * pitch;
+                assert!(
+                    (x - expected).abs() < 0.05,
+                    "{id} {} {}: {xs:?}, expected pitch {pitch}",
+                    page.kind,
+                    slot.number
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn anchor2_preserves_chapter_and_stage_boundaries() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, model::Region, render::Engine, templates};
+    let dir = tempfile::tempdir()?;
+    let lib = Library::open(dir.path())?;
+    let doc = lib.create("극한, 그 시작과 끝", false)?;
+    let mut p = doc.project;
+    p.regions = (0..5).map(|i| Region::new(&p.pages[0].id, i, "값을 구하시오.".into())).collect();
+    templates::apply(&mut p, "anchor", None)?;
+    p.fields.insert("chapter_number".into(), "02".into());
+    p.fields.insert("subject".into(), "수학2".into());
+    let fields = p.fields.clone();
+    p.options.anchor_sections =
+        Some([("green".into(), p.regions[3].id.clone()), ("red".into(), p.regions[4].id.clone())].into());
+    templates::apply(&mut p, "anchor2", None)?;
+    assert_eq!(p.fields, fields);
+    assert_eq!(p.settings.style.font, "serif");
+    let mut engine = Engine::default();
+    let book = engine.compose(&p, &doc.assets)?;
+    book.check(&p)?;
+    let shape: Vec<_> = book.sheets.iter().map(|s| (s.kind.as_str(), s.body, s.slots.len())).collect();
+    assert_eq!(
+        shape,
+        [
+            ("divider_blue", 0, 0),
+            ("blue", 1, 2),
+            ("blue", 2, 1),
+            ("divider_green", 0, 0),
+            ("green", 3, 1),
+            ("divider_red", 0, 0),
+            ("red", 4, 1),
+        ]
+    );
+    assert_eq!(book.sheets[2].slots[0].number, 3);
+    for i in [4, 6] {
+        assert_eq!(book.sheets[i].slots[0].number, 1);
+    }
+    for hits in &book.fields {
+        for key in ["subject", "title", "chapter_number"] {
+            assert!(hits.iter().any(|h| h.field == key));
+        }
+    }
+    // Long questions must move the note, even when the sheet count doesn't change.
+    let before = book.raster(4, 705)?;
+    p.regions[3].set_text(vec!["값을 구하시오."; 20].join("\n"));
+    let long = engine.compose(&p, &doc.assets)?;
+    long.check(&p)?;
+    let after = long.raster(4, 705)?;
+    let band = |image: &image::RgbaImage| image::imageops::crop_imm(image, 100, 542, 450, 12).to_image();
+    assert_ne!(band(&before), band(&after));
+    templates::apply(&mut p, "anchor", None)?;
+    assert_eq!(p.fields, fields);
+    Ok(())
+}
+
+#[test]
+fn full_column_layouts() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, model::Region, render::layout::arrange, templates};
+    let temp = tempfile::tempdir()?;
+    let lib = Library::open(temp.path())?;
+    let doc = lib.startup()?;
+    for key in ["classic", "prop_axis", "node_bridge_test", "survival_factum", "survival_just_core_final"] {
+        let mut p = doc.project.clone();
+        let n = templates::find(key).and_then(templates::count).unwrap_or(4);
+        p.regions = (0..n).map(|i| Region::new(&p.pages[0].id, i, "x".into())).collect();
+        templates::apply(&mut p, key, (key == "classic").then(Default::default))?;
+        for (flags, expected) in [
+            (&[][..], vec![0, 0, 1, 1]),
+            (&[0][..], vec![0, 1, 1]),
+            (&[2][..], vec![0, 0, 1]),
+            (&[0, 1][..], vec![0, 1]),
+            (&[1][..], vec![0, 1]),
+        ] {
+            for (i, q) in p.regions.iter_mut().enumerate() {
+                q.set_full_column(flags.contains(&i));
+            }
+            let saved = serde_json::to_vec(&p)?;
+            let restored = serde_json::from_slice(&saved)?;
+            let pages = arrange(&restored, &vec![250.; n]);
+            let first = &pages[0].slots;
+            assert_eq!(first.iter().map(|s| s.col).collect::<Vec<_>>(), expected, "{key} {flags:?}");
+            let slots: Vec<_> = pages.iter().flat_map(|s| &s.slots).collect();
+            assert_eq!(slots.iter().map(|s| s.index).collect::<Vec<_>>(), (0..n).collect::<Vec<_>>());
+            for &i in flags {
+                assert!(slots[i].h > 2300., "{key} {i}");
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn full_column_uses_vacant_slots_in_partial_exams() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, model::Region, render::layout::arrange, templates};
+    let temp = tempfile::tempdir()?;
+    let lib = Library::open(temp.path())?;
+    for id in ["survival_factum", "survival_just_core_final"] {
+        let mut p = lib.startup()?.project.clone();
+        let n = templates::count(templates::find(id).unwrap()).unwrap();
+        p.regions = (0..n).map(|i| Region::new(&p.pages[0].id, i, "x".into())).collect();
+        templates::apply(&mut p, id, None)?;
+        let normal = arrange(&p, &[]);
+        let bottom = &normal[0].slots[1];
+        p.regions.truncate(1);
+        p.regions[0].set_full_column(true);
+        let pages = arrange(&p, &[]);
+        let full = &pages[0].slots[0];
+        assert_eq!(full.y + full.h, bottom.y + bottom.h);
+        assert_eq!(pages.iter().flat_map(|s| &s.slots).count(), 1);
+    }
+    Ok(())
+}
+
+#[test]
+fn full_column_continues_across_originals() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, model::Region, render::layout::arrange, templates};
+    let temp = tempfile::tempdir()?;
+    let lib = Library::open(temp.path())?;
+    let mut p = lib.startup()?.project.clone();
+    let source = p.pages[0].clone();
+    p.pages = (0..6)
+        .map(|i| {
+            let mut page = source.clone();
+            page.id = format!("source-{i}");
+            page
+        })
+        .collect::<Vec<_>>()
+        .into();
+    p.regions = (0..21).map(|i| Region::new(&p.pages[i / 4].id, i, "x".into())).collect();
+    templates::apply(&mut p, "prop_axis", None)?;
+    p.regions[9].set_full_column(true);
+    p.regions[18].set_full_column(true);
+    let pages = arrange(&p, &[350.; 21]);
+    assert_eq!(pages.len(), 6);
+    assert_eq!(
+        pages.iter().flat_map(|page| &page.slots).map(|s| s.number).collect::<Vec<_>>(),
+        (1..=21).collect::<Vec<_>>()
+    );
+    assert_eq!(
+        pages[3].slots.iter().map(|s| (s.number, s.col)).collect::<Vec<_>>(),
+        [(11, 0), (12, 0), (13, 1), (14, 1)]
+    );
+    assert_eq!(
+        pages[5].slots.iter().map(|s| (s.number, s.col)).collect::<Vec<_>>(),
+        [(19, 0), (20, 1), (21, 1)]
+    );
+    Ok(())
+}
+
+#[test]
+fn full_column_archive_round_trip() -> anyhow::Result<()> {
+    use arbor_native::{archive, library::Library, render::Engine, templates};
+    let temp = tempfile::tempdir()?;
+    let lib = Library::open(temp.path())?;
+    let mut doc = lib.startup()?;
+    templates::apply(&mut doc.project, "classic", Some(Default::default()))?;
+    doc.project.regions[0].set_full_column(true);
+    doc.project.regions[1].set_full_column(true);
+    let saved = lib.save_input(&doc.id, &doc.project, None)?;
+    let mut engine = Engine::default();
+    let book = engine.compose(&saved, &doc.assets)?;
+    let path = temp.path().join("long.arbor");
+    lib.snapshot(&doc.id, saved.revision)?.publish_container(&book.pdf(&saved)?, &path, None)?;
+    let mut reopened = archive::read_path(&path)?.project;
+    assert!(reopened.regions[0].full_column() && reopened.regions[1].full_column());
+    assert_eq!(engine.compose(&reopened, &doc.assets)?.sheets[0].slots.len(), 2);
+    for q in &mut reopened.regions {
+        q.set_full_column(false);
+        assert!(!q.extra.contains_key("arbor_full_column"));
+    }
+    assert_eq!(engine.compose(&reopened, &doc.assets)?.sheets[0].slots.len(), 4);
+    Ok(())
+}
+
+#[test]
+fn axis_choices_keep_fraction_labels_on_the_same_line() -> anyhow::Result<()> {
+    use arbor_native::{library::Library, model::Region, render::Engine, templates};
+    use typst::layout::{Frame, FrameItem};
+    fn marks(frame: &Frame, top: f64, rows: &mut Vec<f64>) {
+        for (pos, item) in frame.items() {
+            let y = top + pos.y.to_pt();
+            match item {
+                FrameItem::Group(g) => marks(&g.frame, y + g.transform.ty.to_pt(), rows),
+                FrameItem::Text(t) if t.text.starts_with(['①', '②', '③', '④', '⑤']) => rows.push(y),
+                _ => {}
+            }
+        }
+    }
+    let dir = tempfile::tempdir()?;
+    let lib = Library::open(dir.path())?;
+    let doc = lib.create("2027학년도 S2_H2", false)?;
+    let mut p = doc.project;
+    let fractions = r"① $\dfrac{3\sqrt{6}}{2}$ ② $\dfrac{13\sqrt{6}}{8}$ ③ $\dfrac{7\sqrt{6}}{4}$
+
+④ $\dfrac{15\sqrt{6}}{8}$ ⑤ $2\sqrt{6}$";
+    p.regions = (0..19).map(|i| Region::new(&p.pages[0].id, i, "문항".into())).collect();
+    templates::apply(&mut p, "prop_axis", None)?;
+    let mut engine = Engine::default();
+    let mixed = fractions.replace("\n\n", " ");
+    let long = format!("① ${}$ ② 1 ③ 2 ④ 3 ⑤ 4", "x+".repeat(24) + "1");
+    for (choices, columns) in [
+        (fractions, 3),
+        (mixed.as_str(), 3),
+        ("① 1 ② 2 ③ 3\n\n④ 4 ⑤ 5", 5),
+        ("①1②2③3④4⑤5", 5),
+        ("①\n1\n②\n2\n③\n3\n④\n4\n⑤\n5", 5),
+        (
+            "① 가나다\n라마바사아 ② 가나다 라마바사아 ③ 가나다 라마바사아 ④ 가나다 라마바사아 ⑤ 가나다 라마바사아",
+            2,
+        ),
+        ("① 가나다라마바 사아자차카타 ② 2 ③ 3 ④ 4 ⑤ 5", 1),
+        (long.as_str(), 1),
+    ] {
+        let source = format!("길이는?\n\n{choices}");
+        p.regions[18].text = source.clone();
+        let book = engine.compose(&p, &doc.assets)?;
+        book.check(&p)?;
+        assert_eq!(p.regions[18].text, source);
+        let mut rows = Vec::new();
+        let page = book.sheets.iter().position(|sheet| sheet.slots.iter().any(|s| s.index == 18)).unwrap();
+        marks(&book.doc.pages()[page].frame, 0., &mut rows);
+        assert_eq!(rows.len(), 5, "{choices}");
+        for i in 1..5 {
+            let delta = rows[i] - rows[i - 1];
+            assert!(
+                if i % columns == 0 { delta > 10. } else { delta.abs() < 0.1 },
+                "{choices} expected {columns} columns, got {rows:?}"
+            );
+        }
+    }
     Ok(())
 }

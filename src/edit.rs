@@ -315,6 +315,15 @@ pub fn differences(a: &Project, b: &Project) -> Vec<Value> {
                 id,
             );
         }
+        if q.full_column() != r.full_column() {
+            record(
+                "full_column",
+                &format!("{n}번 한 단 전체 사용"),
+                json!(r.full_column()),
+                json!(q.full_column()),
+                id,
+            );
+        }
         if q.info != r.info {
             let (x, y) = (json!(r.info), json!(q.info));
             for (k, label) in

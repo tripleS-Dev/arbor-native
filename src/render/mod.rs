@@ -206,9 +206,20 @@ impl Engine {
                     )
                 })
                 .collect::<Vec<_>>();
-            let token = key(&(master_key, &sheet.kind, &sheet.section, sheet.body, idx, numbers));
+            // Keep the note grid clear of long questions and invalidate it when text reflows.
+            let note_bounds = match (p.template_id(), sheet.kind.as_str()) {
+                ("anchor2", "green" | "red") => Some((548, 838, 32.)),
+                ("just2", "body") if !crate::templates::just_two_up(p) => Some((405, 794, 42.)),
+                _ => None,
+            };
+            let note_y = note_bounds.and_then(|(min, max, gap)| {
+                let s = sheet.slots.first()?;
+                let y = ((s.y + heights[s.index]) * 997. / layout::HEIGHT + gap).ceil() as u16;
+                (y <= max).then_some(y.max(min))
+            });
+            let token = key(&(master_key, &sheet.kind, &sheet.section, sheet.body, idx, numbers, note_y));
             if self.masters.get(&idx).is_none_or(|(k, _)| *k != token) {
-                let header = chrome::compose(p, sheet, idx + 1, initial.len())
+                let header = chrome::compose(p, sheet, idx + 1, initial.len(), note_y)
                     .with_context(|| format!("{}쪽 머리말 조판", idx + 1))?;
                 self.masters.insert(idx, (token, header));
             }

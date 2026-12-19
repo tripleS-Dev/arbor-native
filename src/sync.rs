@@ -217,6 +217,9 @@ fn region(base: &Region, a: &Region, b: &Region) -> Result<Region> {
     let mut out = b.clone();
     out.text = merge_text(&base.text, &a.text, &b.text)?;
     out.info = object(&base.info, &a.info, &b.info)?;
+    if a.full_column() != base.full_column() {
+        out.set_full_column(a.full_column());
+    }
     let manual_a = boxes_in(base, &a.text) != a.box_structure;
     let manual_b = boxes_in(base, &b.text) != b.box_structure;
     out.box_structure = match (manual_a, manual_b) {
@@ -312,6 +315,23 @@ pub fn rebase(base: &Project, ours: &Project, theirs: &Project) -> Result<Projec
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn full_column_merges_with_independent_text_edits() -> Result<()> {
+        for enabled in [true, false] {
+            let mut base = Region::new("page", 0, "원문".into());
+            base.set_full_column(!enabled);
+            let mut layout = base.clone();
+            layout.set_full_column(enabled);
+            let mut edited = base.clone();
+            edited.set_text("수정".into());
+            for (a, b) in [(&layout, &edited), (&edited, &layout)] {
+                let merged = region(&base, a, b)?;
+                assert_eq!(merged.full_column(), enabled);
+                assert_eq!(merged.text, edited.text);
+            }
+        }
+        Ok(())
+    }
     #[test]
     fn highlights_use_utf8_byte_boundaries() {
         let a = "(가)💡 두 수를 더하시오.";

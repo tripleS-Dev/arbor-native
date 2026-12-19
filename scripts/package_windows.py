@@ -23,6 +23,7 @@ DOCS = [
     "README.md",
     "docs/MCP.md",
     "docs/ARBOR_V3.md",
+    "docs/ARBOR_FULL_COLUMN.md",
     "examples/math-v3.arbor",
     "examples/math-v3.arbor.pdf",
     "docs/MSIX.md",

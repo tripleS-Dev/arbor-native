@@ -264,31 +264,80 @@ impl Editor {
             self.scroll_list = true;
         }
     }
-    fn document_panel(&mut self, ui: &mut Ui) {
-        let c = colors();
-        ui.spacing_mut().item_spacing.y = 8.;
-        label(ui, "문서 제목");
-        let mut title = self
-            .doc
-            .project
-            .fields
-            .get("title")
-            .cloned()
-            .unwrap_or_else(|| self.doc.project.title().to_owned());
+    fn axis_title_inputs(&mut self, ui: &mut Ui) {
+        let p = &self.doc.project;
+        let raw = p.fields.get("title").map(String::as_str).unwrap_or_else(|| p.title());
+        let (year, _) = templates::axis_title_parts(raw);
+        // Preserve trailing spaces while typing a multi-word exam name.
+        let mut exam =
+            if year.is_empty() { raw } else { raw.split_once("학년도").unwrap().1.trim_start() }.to_owned();
+        let buffer = ui.make_persistent_id(("axis-year-draft", &self.doc.id, year));
+        let mut input = ui.data_mut(|d| d.get_temp::<String>(buffer)).unwrap_or_else(|| year.to_owned());
+        label(ui, "학년도");
+        let response = field(ui, ("axis-year", &self.doc.id), &mut input, "2027", 8);
+        let digits = input.trim().trim_end_matches("학년도").trim();
+        let valid = digits.len() == 4 && digits.bytes().all(|b| b.is_ascii_digit());
+        let clear_year = input.trim().is_empty() && !year.is_empty() && !exam.trim().is_empty();
+        if response.lost_focus() || valid || clear_year {
+            ui.data_mut(|d| d.remove::<String>(buffer));
+        } else if response.changed() {
+            ui.data_mut(|d| d.insert_temp(buffer, input.clone()));
+        }
+        if !valid && !input.is_empty() && response.has_focus() {
+            ui.label("학년도는 네 자리로 입력하세요.");
+        }
+        let change_year = response.changed() && (clear_year || (valid && exam.trim().chars().count() <= 24));
+        let year = if change_year { digits } else { year };
+        label(ui, "시험 구분");
         let resp = field(
             ui,
             ("document-title", &self.doc.id),
-            &mut title,
-            "제목 입력",
-            single_line_title_limit(&self.doc.project),
+            &mut exam,
+            "S2_H2",
+            if year.is_empty() { 32 } else { 24 },
         );
-        if resp.changed() {
-            self.update("title", true, |p| p.set_title(&title));
-        }
         if self.focus_field.as_deref() == Some("title") {
             self.focus_field = None;
             resp.request_focus();
             resp.scroll_to_me(None);
+        }
+        if exam.chars().count() > 24 {
+            ui.label("학년도를 추가하려면 시험 구분을 24자 이내로 줄이세요.");
+        }
+        if change_year || resp.changed() {
+            let title = if year.is_empty() { exam } else { format!("{year}학년도 {exam}") };
+            self.update("title", true, |p| p.set_title(&title));
+        }
+    }
+    fn document_panel(&mut self, ui: &mut Ui) {
+        let c = colors();
+        ui.spacing_mut().item_spacing.y = 8.;
+        if self.doc.project.template_id() == "prop_axis" {
+            self.axis_title_inputs(ui);
+        } else {
+            label(ui, "문서 제목");
+            let mut title = self
+                .doc
+                .project
+                .fields
+                .get("title")
+                .cloned()
+                .unwrap_or_else(|| self.doc.project.title().to_owned());
+            let resp = field(
+                ui,
+                ("document-title", &self.doc.id),
+                &mut title,
+                "제목 입력",
+                single_line_title_limit(&self.doc.project),
+            );
+            if resp.changed() {
+                self.update("title", true, |p| p.set_title(&title));
+            }
+            if self.focus_field.as_deref() == Some("title") {
+                self.focus_field = None;
+                resp.request_focus();
+                resp.scroll_to_me(None);
+            }
         }
         let current = self.doc.project.settings.preset.clone();
         ui.add_space(8.);
@@ -312,7 +361,7 @@ impl Editor {
                     self.native_field(ui, f, key);
                 }
             }
-            if t["id"] == "anchor" {
+            if t["pagination"] == "anchor_stages" {
                 self.anchor_controls(ui);
             }
         }
@@ -470,6 +519,14 @@ impl Editor {
         }
         let cap = f["max_length"].as_u64().unwrap_or(60) as usize;
         let resp = match f["type"].as_str().unwrap_or("text") {
+            "select" if key == "per_page" => {
+                ui.horizontal(|ui| {
+                    for opt in f["options"].as_array().unwrap().iter().filter_map(Value::as_str) {
+                        ui.selectable_value(&mut val, opt.into(), opt);
+                    }
+                })
+                .response
+            }
             "select" => {
                 ComboBox::from_id_salt(key)
                     .width(ui.available_width())
@@ -630,6 +687,18 @@ impl Editor {
             }
         }
         ui.add_space(3.);
+        if arbor_native::render::layout::supports_full_column(&self.doc.project) {
+            let mut full = self.doc.project.regions[i].full_column();
+            if ui
+                .checkbox(&mut full, "긴 문항 · 한 단 전체 사용")
+                .on_hover_text(
+                    "이 문항을 단 맨 위부터 아래까지 배치합니다. 다음 문항은 다음 단에서 시작합니다.",
+                )
+                .changed()
+            {
+                self.update("full_column", true, |p| p.regions[i].set_full_column(full));
+            }
+        }
         self.score_input(ui, i);
         if self.doc.project.regions[i].extra.get("ocr_stale") == Some(&Value::Bool(true)) {
             ui.colored_label(colors().warning, "원본 영역이 바뀐 문항입니다. 원본과 대조하세요.");

@@ -1,4 +1,6 @@
 //! Native A4 masters built from vector text, rules and bundled background art.
+mod anchor2;
+mod just2;
 use super::{
     layout::{PH, PW, Sheet, X, Y},
     question::FIT,
@@ -170,10 +172,15 @@ impl Paper {
         } else {
             format!(
                 "font: ({},{}),weight: {}",
-                text(font(self.face)),
+                text(font(if self.face == "axis-heading" { "dotum" } else { self.face })),
                 text(font("sans")),
                 if bold { 700 } else { 400 }
             )
+        };
+        let style = if self.face == "axis-heading" {
+            format!("{style},overhang: false,top-edge: 0.808em")
+        } else {
+            style
         };
         let body = format!(
             "#box(width: {w:.4}pt)[#align({align})[#fitted({w:.4}pt)[#text({style},size: {size:.4}pt,fill: rgb({}),{})]]]",
@@ -417,22 +424,49 @@ impl Paper {
         self.center(&total.to_string(), 309., 820.3, 17., 10.5, "");
     }
     fn axis(&mut self, p: &Project, s: &Sheet, n: usize) {
-        self.face = "dotum";
-        self.ink = "#101010".into();
+        self.ink = "#111111".into();
+        // AxisChrome.jsx uses the top of each line on a 595 × 841 master.
+        let mut heading = |value: &str, x, y, width, size, align, key: &'static str| {
+            let label = key.is_empty();
+            self.face = if label { "serif" } else { "axis-heading" };
+            self.label(
+                value,
+                x * PW / 595.,
+                y * PH / 841.,
+                width * PW / 595.,
+                size * PH / 841.,
+                align,
+                !label,
+                "",
+                key,
+            );
+        };
         let code = format!("- {} -", p.field("code"));
         if s.kind == "cover" {
-            self.center(p.title(), PW / 2., 43., 435., 16.32, "title");
-            self.center(p.field("series"), PW / 2., 69.5, 475., 26.16, "series");
-            self.center(&code, PW / 2., 98., 375., 16.32, "code");
-            self.center("성명", 172., 124.3, 30., 9., "");
-            self.center("과목코드", 278.5, 124.3, 52., 9., "");
-            self.center("선택형 문항", 169.2, 175., 126., 10.5, "");
+            heading(p.title(), 80., 34.68, 435., 16.32, "center", "title");
+            heading(p.field("series"), 60., 56.36, 475., 26.16, "center", "series");
+            heading(&code, 110., 89.88, 375., 16.32, "center", "code");
+            heading("성명", 158.68, 119.67, 26.62, 9., "center", "");
+            heading("과목코드", 253.54, 119.67, 49.78, 9., "center", "");
+            heading("선택형 문항", 104.34, 169.5, 129.65, 10.5, "center", "");
         } else {
-            self.label(p.field("series"), 44., 35., 158., 12.24, "left", true, "", "series");
-            self.center(p.title(), 294., 41.8, 164., 14.76, "title");
-            self.label(&code, 389., 35., 164., 12.24, "right", true, "", "code");
+            heading(p.field("series"), 43.92, 34.73, 158., 12.24, "left", "series");
+            let (_, exam) = templates::axis_title_parts(p.title());
+            heading(exam, 212., 33.66, 164., 14.76, "center", "exam_type");
+            heading(&code, 389., 34.73, 164.2, 12.24, "right", "code");
         }
-        self.center(&n.to_string(), 297.2, 802., 16., 7.32, "");
+        self.face = "axis-heading";
+        self.label(
+            &n.to_string(),
+            289.3 * PW / 595.,
+            797.6 * PH / 841.,
+            15.9 * PW / 595.,
+            7.32 * PH / 841.,
+            "center",
+            true,
+            "",
+            "",
+        );
     }
     fn anchor(&mut self, p: &Project, s: &Sheet) {
         self.face = "dotum";
@@ -600,7 +634,7 @@ impl Paper {
         }
     }
 }
-pub fn compose(p: &Project, s: &Sheet, number: usize, total: usize) -> Result<Chrome> {
+pub fn compose(p: &Project, s: &Sheet, number: usize, total: usize, note_y: Option<u16>) -> Result<Chrome> {
     let mut page = Paper::new();
     if let Some(d) = &p.settings.preset {
         if p.options.watermark == Some(true) {
@@ -614,6 +648,9 @@ pub fn compose(p: &Project, s: &Sheet, number: usize, total: usize) -> Result<Ch
         let name = format!("{id}/assets/{}.png", s.kind);
         if templates::asset(&name).is_some() {
             page.image(&name, [0., 0., PW, PH], 1.)?;
+        }
+        if t["chrome"] == "anchor2" {
+            page.anchor2_background(s, note_y);
         }
         let wm = &t["watermark"];
         if !s.kind.starts_with("divider")
@@ -646,6 +683,8 @@ pub fn compose(p: &Project, s: &Sheet, number: usize, total: usize) -> Result<Ch
             Some("prop_axis") => page.axis(p, s, number),
             Some("arbor_press") => page.press(p, s, number, total),
             Some("anchor") => page.anchor(p, s),
+            Some("anchor2") => page.anchor2(p, s, note_y),
+            Some("just2") => page.just2(p, s, note_y),
             _ => page.node(p, s, number, total),
         }
     }

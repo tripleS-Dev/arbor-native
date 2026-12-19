@@ -127,7 +127,8 @@ impl Editor {
                     match key {
                         "workbook_justn" => "한 쪽에 1문항",
                         "arbor_press" => "단원 간지 포함",
-                        "anchor" => "단계별 간지",
+                        "anchor" | "anchor2" => "단계별 간지",
+                        "just2" => "표지 · 1문항 / 2문항",
                         _ => "원본 배치",
                     }
                     .to_owned()

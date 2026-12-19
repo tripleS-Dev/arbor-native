@@ -163,6 +163,9 @@ fn read(p: &Project, key: &str) -> Option<String> {
         let q = p.regions.get(p.question(id).ok()?)?;
         return Some(q.info.score.map(|n| n.to_string()).unwrap_or_default());
     }
+    if key == "exam_type" && p.template_id() == "prop_axis" {
+        return Some(templates::axis_title_parts(p.title()).1.into());
+    }
     if key == "title" {
         return Some(p.title().into());
     }
@@ -189,7 +192,15 @@ fn edited(p: &Project, draft: &Draft) -> Result<Project> {
         draft.template == p.template_id() && read(p, k).as_deref() == Some(draft.before.as_str()),
         "편집 중에 다른 곳에서 같은 항목을 수정했습니다. 바뀐 내용을 확인하세요."
     );
-    if k == "title" {
+    if k == "exam_type" && p.template_id() == "prop_axis" {
+        let (year, _) = templates::axis_title_parts(p.title());
+        ensure!(!value.is_empty(), "시험 구분을 입력하세요.");
+        if year.is_empty() {
+            next.set_title(value);
+        } else {
+            next.set_title(&format!("{year}학년도 {value}"));
+        }
+    } else if k == "title" {
         ensure!(!value.is_empty(), "문서 제목을 입력하세요.");
         next.set_title(value);
     } else if let Some(id) = k.strip_prefix("score:") {
@@ -212,13 +223,6 @@ fn edited(p: &Project, draft: &Draft) -> Result<Project> {
     } else {
         let input = if k == "chapter_number" { format!("{value:0>2}") } else { value.to_owned() };
         next.fields.insert(k.to_owned(), input);
-    }
-    if let Some(t) = next.native() {
-        let mut values = templates::defaults(t);
-        if let Some(v) = next.fields.get(k) {
-            values.insert(k.to_owned(), v.clone());
-        }
-        templates::check_fields(t, &values)?;
     }
     next.validate()?;
     Ok(next)
@@ -288,7 +292,12 @@ impl Editor {
         let Some(before) = read(p, &key) else {
             return;
         };
-        let spec = self.field_spec(&key).cloned().unwrap_or_default();
+        let spec = if key == "exam_type" && p.template_id() == "prop_axis" {
+            let (year, _) = templates::axis_title_parts(p.title());
+            serde_json::json!({"type":"text","max_length": if year.is_empty() {32} else {24}})
+        } else {
+            self.field_spec(&key).cloned().unwrap_or_default()
+        };
         let field = Draft {
             page,
             key,
@@ -632,4 +641,106 @@ impl Editor {
             self.commit_field(blur);
         }
     }
+}
+
+#[test]
+fn every_template_accepts_edits_to_its_printed_fields() -> Result<()> {
+    use std::collections::BTreeSet;
+    let dir = tempfile::tempdir()?;
+    let lib = Library::open(dir.path())?;
+    let doc = lib.create("함수", false)?;
+    let mut base = doc.project.clone();
+    base.settings.subject = "수학".into();
+    let mut editor = Editor::new(&egui::Context::default(), lib, doc, None, Default::default());
+    let mut engine = arbor_native::render::Engine::default();
+    for (id, preset) in templates::builtin()
+        .into_iter()
+        .map(|p| (p.id.clone(), Some(p)))
+        .chain(templates::IDS.into_iter().map(|id| (id.to_owned(), None)))
+    {
+        let mut p = base.clone();
+        let count = templates::find(&id).and_then(templates::count).unwrap_or(2);
+        p.regions = (0..count).map(|i| Region::new(&p.pages[0].id, i, "문항".into())).collect();
+        templates::apply(&mut p, &id, preset)?;
+        let book = engine.compose(&p, &editor.doc.assets)?;
+        editor.doc.project = p;
+        let mut seen = BTreeSet::new();
+        for (page, fields) in book.fields.iter().enumerate() {
+            for hit in fields {
+                let key = hit.field.as_str();
+                if !seen.insert(key) {
+                    continue;
+                }
+                let value = match key {
+                    "chapter_number" => "03",
+                    "bar_color" | "accent" => "#123456",
+                    "show_original_variant" => "false",
+                    "sections" => "극한\n미분",
+                    "series" if id == "arbor_press" => "J-WEB",
+                    _ => "수열",
+                };
+                editor.open_field(page, key.into());
+                let draft = editor.paper_input.as_mut().with_context(|| format!("{id}/{key}"))?;
+                assert_ne!(draft.before, value, "{id}/{key}");
+                draft.text = value.into();
+                editor.commit_field(false);
+                if let Some(draft) = &editor.paper_input {
+                    bail!("{id}/{key}: {}", draft.warning);
+                }
+                assert_eq!(read(&editor.doc.project, key).as_deref(), Some(value), "{id}/{key}");
+            }
+        }
+        assert!(!seen.is_empty(), "{id}");
+    }
+    Ok(())
+}
+
+#[test]
+fn anchor_paper_edits_validate_against_current_fields() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let lib = Library::open(dir.path())?;
+    let mut doc = lib.create("함수", false)?;
+    templates::apply(&mut doc.project, "anchor", None)?;
+    let mut editor = Editor::new(&egui::Context::default(), lib, doc, None, Default::default());
+
+    for (key, text, outside) in
+        [("subject", "수학Ⅱ", false), ("chapter_number", "3", true), ("title", "미분", false)]
+    {
+        editor.open_field(0, key.into());
+        editor.paper_input.as_mut().unwrap().text = text.into();
+        editor.commit_field(outside);
+        if let Some(draft) = &editor.paper_input {
+            bail!("{key}: {}", draft.warning);
+        }
+    }
+    let project = &editor.doc.project;
+    assert_eq!(project.field("subject"), "수학Ⅱ");
+    assert_eq!(project.field("chapter_number"), "03");
+    assert_eq!(project.title(), "미분");
+
+    editor.open_field(0, "subject".into());
+    editor.paper_input.as_mut().unwrap().text = "가".repeat(21);
+    editor.commit_field(false);
+    assert!(editor.paper_input.as_ref().unwrap().warning.contains("대단원"));
+    assert_eq!(editor.doc.project.field("subject"), "수학Ⅱ");
+    Ok(())
+}
+
+#[test]
+fn axis_body_edit_preserves_year_and_portable_title() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let lib = Library::open(dir.path())?;
+    let mut doc = lib.create("2027학년도 S2_H2", false)?;
+    templates::apply(&mut doc.project, "prop_axis", None)?;
+    let mut editor = Editor::new(&egui::Context::default(), lib, doc, None, Default::default());
+    editor.open_field(1, "exam_type".into());
+    let draft = editor.paper_input.as_mut().unwrap();
+    assert_eq!(draft.text, "S2_H2");
+    draft.text = "기말 시험".into();
+    editor.commit_field(false);
+    assert_eq!(editor.doc.project.title(), "2027학년도 기말 시험");
+    assert!(!editor.doc.project.fields.contains_key("exam_type"));
+    assert_eq!(templates::axis_title_parts(" 2028 학년도  연습 "), ("2028", "연습"));
+    assert_eq!(templates::axis_title_parts("기존 제목"), ("", "기존 제목"));
+    Ok(())
 }

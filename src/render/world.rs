@@ -71,6 +71,21 @@ static RESOURCES: LazyLock<Resources> = LazyLock::new(|| {
         families,
     }
 });
+/// Advance of an unstyled Arita Buri Medium question number, in em.
+pub fn number_width(number: usize) -> f64 {
+    static MEDIUM: LazyLock<typst::text::FontInstance> = LazyLock::new(|| {
+        let font = RESOURCES.fonts.iter().find(|f| f.info().family == font("serif")).unwrap();
+        font.clone().instantiate(Default::default(), typst::layout::Abs::pt(11.), &Default::default())
+    });
+    let face = MEDIUM.ttf();
+    format!("{number}.")
+        .chars()
+        .filter_map(|c| face.glyph_hor_advance(face.glyph_index(c)?))
+        .map(f64::from)
+        .sum::<f64>()
+        / f64::from(face.units_per_em())
+}
+
 pub fn font(key: &str) -> &'static str {
     RESOURCES.families.get(key).map(String::as_str).unwrap_or("Noto Sans CJK KR")
 }
